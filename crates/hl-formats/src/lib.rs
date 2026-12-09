@@ -1,28 +1,30 @@
-//! Parsers de los formatos de GoldSrc (Half-Life 1).
+//! Parsers for the GoldSrc (Half-Life 1) binary formats.
 //!
-//! Cada parser valida cabecera, tamaños y desplazamientos, y devuelve
-//! [`FormatError`] en vez de entrar en pánico. Las descripciones del formato
-//! vienen de los headers de Xash3D FWGS (`common/bspfile.h`, `common/wadfile.h`,
-//! `engine/sprite.h`) y del Half-Life SDK.
+//! Each parser validates the header, sizes and offsets, and returns
+//! [`FormatError`] instead of panicking. Format descriptions come from the
+//! Xash3D FWGS headers (`common/bspfile.h`, `common/wadfile.h`,
+//! `engine/sprite.h`) and from the Half-Life SDK.
 //!
-//! Estado (H4):
+//! State (H4):
 //!
-//! | Formato | Estado |
+//! | Format | State |
 //! |---|---|
-//! | BSP v30 | cabecera, 15 lumps y tablas tipadas |
-//! | WAD3 | tabla de lumps, mip textures y paletas |
-//! | PAK | directorio y lectura de entradas |
-//! | SPR | versiones 1 y 2, frames sueltos y grupos |
-//! | WAV | RIFF, `fmt `, `data` y bucles `cue ` |
-//! | MDL / DEM | pendientes |
+//! | BSP v30 | header, 15 lumps and typed tables |
+//! | WAD3 | lump table, mip textures and palettes |
+//! | PAK | directory and entry reads |
+//! | SPR | versions 1 and 2, single frames and groups |
+//! | WAV | RIFF, `fmt `, `data` and `cue ` loops |
+//! | MDL | studio version 10: bones, sequences, textures, meshes |
+//! | DEM | pending |
 //!
-//! La verificación contra los assets del usuario está en
-//! `tests/assets_smoke.rs`; se salta si no hay `assets/` (nunca se descargan).
+//! Validation against the user's assets is in `tests/assets_smoke.rs`; it is
+//! skipped when `assets/` is absent (nothing is downloaded).
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod bsp;
 pub mod error;
+pub mod mdl;
 pub mod pak;
 pub mod reader;
 pub mod sprite;
