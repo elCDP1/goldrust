@@ -15,7 +15,7 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 | H2. Línea base del oráculo | pendiente | — |
 | H3. Diferencias catalogadas | pendiente | — |
 | H4. `hl-formats` | pendiente | — |
-| H5. `hl-math` + `hl-physics` | pendiente | — |
+| H5. `hl-math` + `hl-physics` | **en curso** | `hl-math` cerrado (13 tests) y núcleo puro de `pm_shared` en `hl-physics` (15 tests); falta el trazado (`PM_FlyMove`/`PM_WalkMove`) |
 | H6. `hl-engine` | pendiente | — |
 | H7. `hl-game` | pendiente | — |
 | H8. `hl-render` | pendiente | — |
@@ -29,8 +29,8 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 |---|---|---|
 | Workspace Rust | compila (`cargo check --workspace`) | 9 crates vacíos; edición 2024; `hl-bin` es un stub que sale con código 1 |
 | Formatos (`hl-formats`) | vacío | H4 |
-| Matemáticas (`hl-math`) | vacío | H5 |
-| Física (`hl-physics`) | vacío | H5 |
+| Matemáticas (`hl-math`) | base portada | H5: `Vec3`, operadores, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix`, `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 13 tests |
+| Física (`hl-physics`) | núcleo puro portado | H5: `MoveVars` HL, `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravedad (completa/correcta/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`. 15 tests. Falta el trait de trazado y `PM_FlyMove`/`PM_WalkMove` |
 | Red (`hl-net`) | vacío | H11 |
 | Juego (`hl-game`) | vacío | H7 |
 | Motor (`hl-engine`) | vacío | H6 |
@@ -66,6 +66,7 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 
 ## Próximo paso
 
-H2: definir el formato de trazas (`traces/FORMAT.md`), preparar escenarios
-deterministas y capturar la línea base del Half-Life original de Steam
-(oráculo), incluido el build MSVC x86 de la base de referencia.
+H5 (continuación): añadir el trait de trazado (`PM_PlayerTrace`/`PM_TestPlayerPosition`)
+y portar `PM_FlyMove`, `PM_WalkMove`, escaleras y agua con tests. La paridad
+numérica de estas funciones queda pendiente de la línea base del oráculo (H2),
+que necesita el build MSVC x86 y trazas deterministas del original.
