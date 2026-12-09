@@ -1,0 +1,7 @@
+# Bunny hop: hold forward, tap jump every time the player lands.
+map c1a0
+msec 100
+ticks 160
+spawn auto
+input 0 159 forward 320
+bhop 159

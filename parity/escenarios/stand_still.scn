@@ -1,0 +1,6 @@
+# Standing still: the player must stay at the spawn origin.
+map c1a0
+msec 100
+ticks 60
+spawn auto
+input 0 59 nothing

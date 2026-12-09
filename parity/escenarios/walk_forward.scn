@@ -1,0 +1,7 @@
+# Walk forward from the spawn for two seconds.
+map c1a0
+msec 100
+ticks 60
+spawn auto
+input 0 59 forward 320
+input 20 39 jump

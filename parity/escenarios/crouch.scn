@@ -1,0 +1,8 @@
+# Crouch, hold it, then stand up again.
+map c1a0
+msec 100
+ticks 100
+spawn auto
+input 0 9 nothing
+input 10 59 duck
+input 60 99 nothing

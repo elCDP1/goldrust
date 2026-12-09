@@ -1,0 +1,6 @@
+# Walk into the world geometry for four seconds: the player must stop.
+map c1a0
+msec 100
+ticks 120
+spawn auto
+input 0 119 forward 320

@@ -1,0 +1,6 @@
+# Walk backwards from the spawn.
+map c1a0
+msec 100
+ticks 60
+spawn auto
+input 0 59 back 320

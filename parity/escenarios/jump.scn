@@ -1,0 +1,8 @@
+# Stand, jump once, and land again.
+map c1a0
+msec 100
+ticks 80
+spawn auto
+input 0 4 nothing
+input 5 5 jump
+input 6 79 nothing
