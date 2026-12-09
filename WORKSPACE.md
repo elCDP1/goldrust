@@ -14,7 +14,7 @@
 
 | Area | State |
 |---|---|
-| Rust workspace | Builds; 9 crates; 82 tests pass with the local assets |
+| Rust workspace | Builds; 9 crates; 129 tests pass with the local assets (83 in `hl-physics`) |
 | Assets parsers | BSP v30, WAD3, PAK, SPR v1/v2, WAV, MDL studio v10: implemented and tested |
 | Missing parsers | DEM |
 | Player physics | Full player step: hull collision from real BSPs, `PM_FlyMove`, `PM_WalkMove`, water, ladders, duck state, entity and brush-model traces, touch list; not yet compared with the oracle |
@@ -184,7 +184,7 @@ with `--recursive`.
 |---|---|---|
 | `hl-formats` | Parse BSP v30, WAD3, PAK, SPR, WAV, MDL; later DEM | BSP/WAD/PAK/SPR/WAV/MDL implemented and unit-tested; validated against local assets |
 | `hl-math` | `Vec3`, angle vectors, matrices, angle helpers with GoldSrc `f32` semantics | Implemented; 14 tests |
-| `hl-physics` | Complete player step over the `TraceWorld` trait: hulls, fly/walk/water/ladder movement, duck state, entity and brush-model collision, position categories, touch list | Implemented; 82 tests; real-map validation on 125 maps; not yet compared with the oracle |
+| `hl-physics` | Complete player step over the `TraceWorld` trait: hulls, fly/walk/water/ladder movement, duck state, entity and brush-model collision, position categories, touch list | Implemented; 83 tests (75 unit, 8 real-map over 125 maps); not yet compared with the oracle |
 | `hl-engine` | Host loop, VFS, console/cvars, input, sound, engine APIs | Empty |
 | `hl-game` | Entities, weapons, NPCs, triggers, save/load | Empty |
 | `hl-render` | GoldSrc-faithful renderer | Empty |
