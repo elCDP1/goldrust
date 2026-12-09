@@ -1,4 +1,4 @@
-# Normalización de finales de línea por tipo de fichero
+# Line-ending normalisation by file type
 * text=auto
 .gitattributes text eol=lf
 .gitignore     text eol=lf
@@ -20,7 +20,7 @@ Cargo.lock  text eol=lf
 *.py        text eol=lf
 *.ps1       text eol=crlf
 
-# Binarios: no tocar
+# Binaries: do not touch
 *.png       binary
 *.jpg       binary
 *.ico       binary

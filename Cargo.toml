@@ -20,11 +20,11 @@ license = "GPL-3.0-only"
 authors = ["goldrust contributors"]
 publish = false
 
-# Las dependencias entre crates se declararán cuando cada módulo tenga API
-# (H4+). No se fijan aquí para evitar dependencias sin usar.
+# Inter-crate dependencies are declared when each module gets an API (H4+).
+# They are not fixed here, to avoid unused dependencies.
 
-# Perfiles: sin fast-math (Rust no lo tiene) y con debuginfo en release
-# para poder perfilar con flamegraph.
+# Profiles: no fast-math (Rust does not have it) and debuginfo in release so
+# flamegraph can profile the binary.
 [profile.release]
 debug = 1
 lto = "thin"

@@ -1,11 +1,11 @@
-# rust/ — legado de Fase 1
+# rust/ — Phase 1 legacy
 
-Este directorio contenía la estructura **prevista** del workspace durante la
-Fase 1. Ya no se usa: el workspace Cargo vive en la **raíz del repositorio**
-(`Cargo.toml` + `crates/`), según ADR-009 en `docs/decisiones.md`.
+This directory held the **planned** workspace structure during Phase 1. It is
+no longer used: the Cargo workspace lives at the **repository root**
+(`Cargo.toml` + `crates/`), per ADR-009 in `docs/decisiones.md`.
 
-No añadir código aquí. Para la estructura real:
+Do not add code here. For the real structure see:
 
-- `Cargo.toml` de la raíz;
+- the root `Cargo.toml`;
 - `crates/hl-{formats,math,physics,net,game,engine,render,ffi,bin}/`;
-- reglas en `AGENTS.md`, proceso en `WORKFLOW.md`.
+- rules in `AGENTS.md`, context in `WORKSPACE.md`, process in `WORKFLOW.md`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Prueba de entrada: caminar, obtener armas (impulse 101) y disparar.
-# Salidas en analysis/smoke-input/ (ignorado por git).
+# Input test: walk, give weapons (impulse 101) and shoot.
+# Output goes to analysis/smoke-input/ (ignored by Git).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -46,25 +46,25 @@ sleep 25
 focus
 import -window root "$OUT/01-before.png" 2>/dev/null
 
-echo "== caminar =="
+echo "== walk =="
 focus; xdotool keydown w; sleep 1.2; xdotool keyup w; sleep 1.5
 import -window root "$OUT/02-after-walk.png" 2>/dev/null
 
-echo "== armas (sv_cheats 1; impulse 101) =="
+echo "== weapons (sv_cheats 1; impulse 101) =="
 console
 send "sv_cheats 1" 1
 send "impulse 101" 2
 focus; xdotool key --clearmodifiers grave 2>/dev/null; sleep 1.5
 import -window root "$OUT/03-armed.png" 2>/dev/null
 
-echo "== seleccionar pistola (2) =="
+echo "== select pistol (2) =="
 focus; xdotool key 2; sleep 6
 import -window root "$OUT/03b-pistol.png" 2>/dev/null
 
-echo "== disparar x3 =="
+echo "== shoot x3 =="
 focus; xdotool click --repeat 3 --delay 700 1; sleep 1
 import -window root "$OUT/04-shot-flash.png" 2>/dev/null
 sleep 2
 import -window root "$OUT/05-after-shot.png" 2>/dev/null
 
-echo "capturas:"; ls -1 "$OUT"/*.png
+echo "captures:"; ls -1 "$OUT"/*.png

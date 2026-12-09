@@ -1,6 +1,6 @@
 [package]
 name = "hl-formats"
-description = "Parsers y escritores de formatos GoldSrc: BSP v30, WAD3, MDL, SPR, PAK, WAV, DEM."
+description = "GoldSrc format parsers: BSP v30, WAD3, MDL, SPR, PAK, WAV, DEM."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    Copia la carpeta valve/ de la instalación de Half-Life del usuario a assets/valve
-    y genera docs/assets-manifest.txt con tamaños + SHA256.
+    Copies the valve/ directory from the user's Half-Life installation to
+    assets/valve and generates docs/assets-manifest.txt with sizes + SHA256.
 
 .DESCRIPTION
-    Solo usa la copia legítima de Steam del usuario. No descarga nada.
-    Steam NO se modifica: se trabaja sobre una copia local ignorada por git.
+    Uses only the user's legitimate Steam copy. Downloads nothing.
+    Steam is NOT modified: work happens on a local copy ignored by Git.
 
 .PARAMETER SteamHL
-    Ruta raíz de Half-Life (la que contiene valve/, hl.exe, hw.dll...).
+    Half-Life root path (the directory that contains valve/, hl.exe, hw.dll...).
 #>
 param(
     [string]$SteamHL = "C:\Program Files (x86)\Steam\steamapps\common\Half-Life"
@@ -21,21 +21,21 @@ $dst = Join-Path $root 'assets\valve'
 $manifest = Join-Path $root 'docs\assets-manifest.txt'
 
 if (-not (Test-Path (Join-Path $src 'liblist.gam'))) {
-    throw "No parece una instalacion de Half-Life valida: $src"
+    throw "Not a valid Half-Life installation: $src"
 }
 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
-Write-Host "Copiando $src -> $dst"
+Write-Host "Copying $src -> $dst"
 robocopy $src $dst /E /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "robocopy fallo con codigo $LASTEXITCODE" }
+if ($LASTEXITCODE -ge 8) { throw "robocopy failed with code $LASTEXITCODE" }
 
-Write-Host "Calculando SHA256 (puede tardar)..."
+Write-Host "Computing SHA256 (this can take a while)..."
 $lines = New-Object System.Collections.Generic.List[string]
-$lines.Add('# Manifiesto de assets locales (SOLO hashes; los archivos no se versionan)')
-$lines.Add('# Generado: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss K'))
-$lines.Add('# Fuente: ' + $SteamHL)
-$lines.Add('# Algoritmo: SHA256')
-$lines.Add('# Formato: <sha256>  <tamano_bytes>  <ruta_relativa>')
+$lines.Add('# Local asset manifest (HASHES ONLY; files are not versioned)')
+$lines.Add('# Generated: ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss K'))
+$lines.Add('# Source: ' + $SteamHL)
+$lines.Add('# Algorithm: SHA256')
+$lines.Add('# Format: <sha256>  <size_bytes>  <relative_path>')
 
 $files = Get-ChildItem $dst -Recurse -File | Sort-Object FullName
 foreach ($f in $files) {
@@ -54,4 +54,4 @@ foreach ($b in 'hl.exe','hw.dll','sw.dll','valve\dlls\hl.dll','valve\cl_dlls\cli
 $lines | Set-Content -Encoding utf8 $manifest
 
 $total = ($files | Measure-Object Length -Sum).Sum
-Write-Host ("Listo: {0} ficheros, {1:N1} MB. Manifiesto: {2}" -f $files.Count, ($total / 1MB), $manifest)
+Write-Host ("Done: {0} files, {1:N1} MB. Manifest: {2}" -f $files.Count, ($total / 1MB), $manifest)

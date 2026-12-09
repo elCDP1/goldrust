@@ -1,56 +1,57 @@
-//! Parser de sprites `.spr` de GoldSrc (versiones 1 y 2).
+//! GoldSrc `.spr` sprite parser (versions 1 and 2).
 //!
-//! Estructuras tomadas de `engine/sprite.h` y del recorrido de
-//! `Mod_SpriteLoadTextures` de Xash3D FWGS:
+//! Structures from `engine/sprite.h` and from the `Mod_SpriteLoadTextures`
+//! path in Xash3D FWGS:
 //!
-//! - cabecera de 36 bytes (v1) o 40 bytes (v2);
-//! - en v2, `u16 numcolors` y `numcolors * 3` bytes de paleta;
-//! - por cada frame: `u32 tipo`; si es 0, un frame; si es 1/2, un grupo
-//!   (`u32 numframes`, `numframes * f32` de intervalo y los frames).
+//! - 36-byte header (v1) or 40-byte header (v2);
+//! - in v2, `u16 numcolors` and `numcolors * 3` palette bytes;
+//! - per frame: `u32 type`; 0 is a single frame, 1/2 is a group
+//!   (`u32 numframes`, `numframes * f32` intervals and the frames).
 //!
-//! Cada frame es `origin[2] i32`, `ancho i32`, `alto i32` y `ancho * alto`
-//! índices de paleta. El tamaño de píxel es 1 byte en las versiones soportadas.
+//! Each frame is `origin[2] i32`, `width i32`, `height i32` and
+//! `width * height` palette indices. Pixel size is 1 byte in the supported
+//! versions.
 
 use crate::error::{FormatError, Result};
 use crate::reader::Reader;
 
-/// Firma little-endian `"IDSP"`.
+/// Little-endian signature `"IDSP"`.
 pub const ID_SPRITE: u32 = u32::from_le_bytes(*b"IDSP");
 
-/// Versión de sprite de Quake.
+/// Quake sprite version.
 pub const SPRITE_VERSION_Q1: i32 = 1;
-/// Versión de sprite de Half-Life.
+/// Half-Life sprite version.
 pub const SPRITE_VERSION_HL: i32 = 2;
 
-/// Cabecera de sprite ya normalizada para las dos versiones.
+/// Sprite header, normalised for both versions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpriteHeader {
     pub version: i32,
-    /// Alineación de cámara (`SPR_*`).
+    /// Camera alignment (`SPR_*`).
     pub sprite_type: u32,
-    /// Modo de dibujo (`SPR_NORMAL`, `SPR_ADDITIVE`, ...); 0 en v1.
+    /// Draw mode (`SPR_NORMAL`, `SPR_ADDITIVE`, ...); 0 in v1.
     pub tex_format: u32,
     pub bounding_radius: f32,
     pub width: i32,
     pub height: i32,
     pub num_frames: i32,
     pub beam_length: f32,
-    /// Culling de caras; 0 en v1.
+    /// Face culling; 0 in v1.
     pub face_cull: u32,
     pub sync_type: u32,
 }
 
-/// Frame de sprite con sus píxeles indexados.
+/// Sprite frame with its indexed pixels.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpriteFrameImage {
     pub origin: [i32; 2],
     pub width: i32,
     pub height: i32,
-    /// `width * height` índices de paleta.
+    /// `width * height` palette indices.
     pub pixels: Vec<u8>,
 }
 
-/// Frame de la lista principal: suelto o grupo animado.
+/// Frame in the main list: a single image or an animated group.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SpriteFrame {
     Single(SpriteFrameImage),
@@ -60,17 +61,17 @@ pub enum SpriteFrame {
     },
 }
 
-/// Sprite cargado en memoria.
+/// Sprite loaded in memory.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sprite {
     pub header: SpriteHeader,
-    /// Paleta RGB (0 a 256 colores; vacía en v1, que usa `id.pal`).
+    /// RGB palette (0 to 256 colours; empty in v1, which uses `id.pal`).
     pub palette: Vec<[u8; 3]>,
     pub frames: Vec<SpriteFrame>,
 }
 
 impl Sprite {
-    /// Parsea un `.spr` completo.
+    /// Parses a complete `.spr`.
     pub fn parse(data: Vec<u8>) -> Result<Self> {
         let mut reader = Reader::new(&data);
         let ident = reader.u32()?;
@@ -87,15 +88,15 @@ impl Sprite {
                 version,
                 sprite_type: reader.u32()?,
                 tex_format: reader.u32()?,
-                // En disco el radio es un `float` en GoldSrc v2 (comprobado con
-                // `glow01.spr` y `bubble.spr` de los assets). Xash3D lo lee
-                // como entero y usa su patrón de bits, pero el valor real es
-                // el float.
+                // On disk the radius is a GoldSrc v2 `float` (checked with
+                // `glow01.spr` and `bubble.spr` from the assets). Xash3D reads
+                // it as an integer and uses its bit pattern, but the real
+                // value is the float.
                 bounding_radius: reader.f32()?,
                 width: reader.i32()?,
                 height: reader.i32()?,
                 num_frames: reader.i32()?,
-                // La cabecera v2 no guarda `beamlength` (solo la v1).
+                // The v2 header does not store `beamlength` (only v1 does).
                 beam_length: 0.0,
                 face_cull: reader.u32()?,
                 sync_type: reader.u32()?,
@@ -121,10 +122,10 @@ impl Sprite {
         };
 
         if header.num_frames < 0 {
-            return Err(FormatError::InvalidData("número de frames negativo"));
+            return Err(FormatError::InvalidData("negative frame count"));
         }
         if header.num_frames > 10_000 {
-            return Err(FormatError::InvalidData("número de frames absurdo"));
+            return Err(FormatError::InvalidData("absurd frame count"));
         }
         let num_frames = header.num_frames as usize;
 
@@ -132,7 +133,7 @@ impl Sprite {
             let colors = reader.u16()? as usize;
             if colors > 256 {
                 return Err(FormatError::InvalidData(
-                    "paleta de sprite con más de 256 colores",
+                    "sprite palette with more than 256 colours",
                 ));
             }
             let bytes = reader.bytes(colors * 3)?;
@@ -152,9 +153,7 @@ impl Sprite {
                 1 | 2 => {
                     let group_frames = reader.u32()?;
                     if group_frames > 10_000 {
-                        return Err(FormatError::InvalidData(
-                            "grupo de frames con tamaño absurdo",
-                        ));
+                        return Err(FormatError::InvalidData("frame group with an absurd size"));
                     }
                     let group_frames = group_frames as usize;
 
@@ -175,8 +174,8 @@ impl Sprite {
                 }
                 other => {
                     return Err(FormatError::InvalidData(match other {
-                        3 => "tipo de frame 3 (Xash3D extendido) no soportado",
-                        _ => "tipo de frame desconocido",
+                        3 => "frame type 3 (Xash3D extension) is not supported",
+                        _ => "unknown frame type",
                     }));
                 }
             }
@@ -195,11 +194,11 @@ fn read_frame(reader: &mut Reader<'_>) -> Result<SpriteFrameImage> {
     let width = reader.i32()?;
     let height = reader.i32()?;
     if width < 0 || height < 0 {
-        return Err(FormatError::InvalidData("frame con tamaño negativo"));
+        return Err(FormatError::InvalidData("frame with a negative size"));
     }
     let count = (width as usize)
         .checked_mul(height as usize)
-        .ok_or(FormatError::InvalidData("frame desborda"))?;
+        .ok_or(FormatError::InvalidData("frame overflows"))?;
 
     Ok(SpriteFrameImage {
         origin,
@@ -265,7 +264,7 @@ mod tests {
     fn parses_hl_sprite_with_palette() {
         let palette = [[1u8, 2, 3], [4, 5, 6]];
         let data = build_sprite(SPRITE_VERSION_HL, &single_frame(4, 2), Some(&palette));
-        let sprite = Sprite::parse(data).expect("sprite válido");
+        let sprite = Sprite::parse(data).expect("valid sprite");
 
         assert_eq!(sprite.header.version, SPRITE_VERSION_HL);
         assert_eq!(sprite.header.width, 16);
@@ -274,7 +273,7 @@ mod tests {
         assert_eq!(sprite.frames.len(), 1);
 
         let SpriteFrame::Single(frame) = &sprite.frames[0] else {
-            panic!("se esperaba un frame suelto");
+            panic!("expected a single frame");
         };
         assert_eq!(frame.origin, [-8, -8]);
         assert_eq!(frame.pixels.len(), 8);
@@ -283,7 +282,7 @@ mod tests {
     #[test]
     fn parses_q1_sprite_without_palette() {
         let data = build_sprite(SPRITE_VERSION_Q1, &single_frame(2, 2), None);
-        let sprite = Sprite::parse(data).expect("sprite válido");
+        let sprite = Sprite::parse(data).expect("valid sprite");
         assert_eq!(sprite.header.version, SPRITE_VERSION_Q1);
         assert!(sprite.palette.is_empty());
         assert_eq!(sprite.frames.len(), 1);
@@ -293,17 +292,17 @@ mod tests {
     fn parses_group_frame_with_intervals() {
         let mut frames = Vec::new();
         frames.extend_from_slice(&1u32.to_le_bytes()); // FRAME_GROUP
-        frames.extend_from_slice(&2u32.to_le_bytes()); // dos frames
+        frames.extend_from_slice(&2u32.to_le_bytes()); // two frames
         frames.extend_from_slice(&0.1f32.to_le_bytes());
         frames.extend_from_slice(&0.2f32.to_le_bytes());
         frames.extend(frame_image(1, 1));
         frames.extend(frame_image(2, 2));
 
         let data = build_sprite(SPRITE_VERSION_HL, &frames, Some(&[[0, 0, 0]]));
-        let sprite = Sprite::parse(data).expect("sprite válido");
+        let sprite = Sprite::parse(data).expect("valid sprite");
 
         let SpriteFrame::Group { intervals, frames } = &sprite.frames[0] else {
-            panic!("se esperaba un grupo");
+            panic!("expected a group");
         };
         assert_eq!(intervals, &[0.1, 0.2]);
         assert_eq!(frames.len(), 2);

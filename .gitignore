@@ -1,16 +1,16 @@
 # =============================================================================
-# goldrust — ficheros que NUNCA deben entrar en git
+# goldrust — files that must NEVER enter Git
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# Configuración local del usuario (rutas de assets, credenciales locales)
+# Local user configuration (asset paths, local credentials)
 # -----------------------------------------------------------------------------
 config.local.toml
 .env
 .env.*
 
 # -----------------------------------------------------------------------------
-# Assets propiedad de Valve (solo copia local del usuario; jamás al repo)
+# Valve-owned assets (local user copy only; never in the repository)
 # -----------------------------------------------------------------------------
 assets/
 /valve/
@@ -34,7 +34,7 @@ assets/
 steam.inf
 steam_appid.txt
 
-# Binarios originales de Valve (referencia de análisis; no redistribuir)
+# Original Valve binaries (analysis reference; do not redistribute)
 hl.exe
 hlds.exe
 hltv.exe
@@ -69,12 +69,12 @@ mssvoice.asi
 proxy.dll
 
 # -----------------------------------------------------------------------------
-# Análisis local (REA/Ghidra) — no versionamos pseudocódigo ni volcados
+# Local analysis (REA/Ghidra) — no pseudocode or dumps in Git
 # -----------------------------------------------------------------------------
 analysis/
 
 # -----------------------------------------------------------------------------
-# Trazas pesadas (las demos y volcados crudos no se versionan; los CSV sí)
+# Heavy traces (demos and raw dumps are not versioned; CSV files are)
 # -----------------------------------------------------------------------------
 traces/demos/
 traces/raw/
@@ -82,7 +82,7 @@ traces/out/
 traces/*.zip
 
 # -----------------------------------------------------------------------------
-# Artefactos de build
+# Build artefacts
 # -----------------------------------------------------------------------------
 **/build/
 build/
@@ -99,7 +99,7 @@ build/
 *.dylib
 
 # -----------------------------------------------------------------------------
-# Herramientas / editores / sistema
+# Tools / editors / system
 # -----------------------------------------------------------------------------
 .DS_Store
 Thumbs.db

@@ -1,6 +1,6 @@
 [package]
 name = "hl-net"
-description = "Protocolo de red y capa multijugador (fase futura, no prioritaria)."
+description = "Network protocol and multiplayer layer (future, not a priority)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

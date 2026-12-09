@@ -1,25 +1,25 @@
-//! Parser de sonidos WAV RIFF de GoldSrc.
+//! GoldSrc RIFF WAV sound parser.
 //!
-//! Se leen los chunks `fmt `, `data` y `cue ` (puntos de bucle). No se decodifica
-//! el audio: se exponen formato, canales, frecuencia, bits y los bytes PCM tal
-//! cual, que es lo que necesita el motor.
+//! The parser reads the `fmt `, `data` and `cue ` (loop point) chunks. It does
+//! not decode audio: it exposes format, channels, sample rate, bits and the
+//! raw PCM bytes, which is what the engine needs.
 
 use crate::error::{FormatError, Result};
 use crate::reader::Reader;
 
-/// Etiqueta de formato PCM lineal.
+/// Linear PCM format tag.
 pub const WAVE_FORMAT_PCM: u16 = 1;
-/// Etiqueta de formato ADPCM de Microsoft.
+/// Microsoft ADPCM format tag.
 pub const WAVE_FORMAT_ADPCM: u16 = 2;
 
-/// Punto de bucle leído del chunk `cue `, en frames de muestra.
+/// Loop point read from the `cue ` chunk, in sample frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoopPoints {
     pub start: u32,
     pub end: u32,
 }
 
-/// WAV cargado en memoria.
+/// WAV loaded in memory.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wav {
     pub format_tag: u16,
@@ -28,14 +28,14 @@ pub struct Wav {
     pub byte_rate: u32,
     pub block_align: u16,
     pub bits_per_sample: u16,
-    /// Bytes del chunk `data` (PCM o ADPCM, tal cual).
+    /// `data` chunk bytes (PCM or ADPCM, unchanged).
     pub data: Vec<u8>,
-    /// Bucle si el fichero trae dos puntos `cue `.
+    /// Loop when the file has two `cue ` points.
     pub loop_points: Option<LoopPoints>,
 }
 
 impl Wav {
-    /// Parsea un WAV RIFF.
+    /// Parses a RIFF WAV.
     pub fn parse(data: Vec<u8>) -> Result<Self> {
         let mut reader = Reader::new(&data);
         let riff = reader.bytes(4)?;
@@ -76,7 +76,7 @@ impl Wav {
             match &chunk_id {
                 b"fmt " => {
                     if chunk_len < 16 {
-                        return Err(FormatError::InvalidData("chunk fmt con menos de 16 bytes"));
+                        return Err(FormatError::InvalidData("fmt chunk shorter than 16 bytes"));
                     }
                     format = Some((
                         reader.u16()?,
@@ -113,8 +113,8 @@ impl Wav {
         }
 
         let (format_tag, channels, sample_rate, byte_rate, block_align, bits_per_sample) =
-            format.ok_or(FormatError::InvalidData("WAV sin chunk fmt"))?;
-        let pcm = pcm.ok_or(FormatError::InvalidData("WAV sin chunk data"))?;
+            format.ok_or(FormatError::InvalidData("WAV without a fmt chunk"))?;
+        let pcm = pcm.ok_or(FormatError::InvalidData("WAV without a data chunk"))?;
 
         let loop_points = if cue_points.len() >= 2 {
             Some(LoopPoints {
@@ -137,7 +137,7 @@ impl Wav {
         })
     }
 
-    /// Número de frames de muestra del chunk `data`.
+    /// Number of sample frames in the `data` chunk.
     pub fn sample_frames(&self) -> usize {
         if self.block_align == 0 {
             0
@@ -191,7 +191,7 @@ mod tests {
             fmt_chunk(WAVE_FORMAT_PCM, 1, 22050, 16),
             chunk(b"data", &pcm),
         ]);
-        let wav = Wav::parse(data).expect("WAV válido");
+        let wav = Wav::parse(data).expect("valid WAV");
 
         assert_eq!(wav.format_tag, WAVE_FORMAT_PCM);
         assert_eq!(wav.channels, 1);
@@ -222,7 +222,7 @@ mod tests {
             chunk(b"cue ", &cue),
             chunk(b"data", &pcm),
         ]);
-        let wav = Wav::parse(data).expect("WAV válido");
+        let wav = Wav::parse(data).expect("valid WAV");
         assert_eq!(
             wav.loop_points,
             Some(LoopPoints {

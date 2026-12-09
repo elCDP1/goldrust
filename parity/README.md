@@ -1,10 +1,15 @@
 # parity/
 
-Harness de paridad: ejecuta los mismos escenarios de entrada sobre el oráculo
-(original de Steam) y sobre el build propio, y compara por frame.
+Parity harness: runs the same input scenarios on the oracle (Steam original)
+and on the project build, and compares them frame by frame.
 
-- `run_reference.sh`: reproduce la línea base (Fase 2).
-- `run_parity.sh`: compara build vs. trazas de referencia (Fase 3).
-- `configs/`: configuración limpia y determinista (ADR-008).
+- `run_reference.sh`: reproduces the baseline (Phase 2).
+- `run_parity.sh`: compares the build against reference traces (Phase 3).
+- `configs/`: clean, deterministic configuration (ADR-008).
+- `escenarios/`: deterministic input scenarios.
 
-Estado: pendiente (Fases 2–3).
+State: not implemented (Phases 2–3). `run_parity.sh` exits with status 1 on
+purpose so `just check` cannot report green without a real comparison.
+
+See [`WORKSPACE.md`](../WORKSPACE.md) §8 for the planned trace fields and
+tolerances.

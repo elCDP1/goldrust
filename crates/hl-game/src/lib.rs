@@ -1,6 +1,7 @@
-//! Logica de juego: entidades, armas, NPC, triggers, guardado y carga.
+//! Server and client game logic: entities, weapons, NPCs, triggers and
+//! save/load.
 //!
-//! H0: crate vacio a la espera de su hito correspondiente.
-//! Ver `docs/progreso.md`.
+//! Empty crate, waiting for milestone H7.
+//! See `WORKSPACE.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]

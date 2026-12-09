@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Arranca el servidor dedicado de Xash3D, carga un mapa, guarda y carga partida.
-# Uso: scripts/smoke-dedicated.sh [mapa]
+# Starts the Xash3D dedicated server, loads a map, saves and loads a game.
+# Usage: scripts/smoke-dedicated.sh [map]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -1,6 +1,6 @@
 [package]
 name = "hl-ffi"
-description = "Puente C<->Rust durante la transicion; desaparece en la version final."
+description = "Temporary C/Rust bridge; removed from the final version."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

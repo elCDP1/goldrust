@@ -1,8 +1,8 @@
-﻿# Manifiesto de assets locales (SOLO hashes; los archivos no se versionan)
-# Generado: 2026-12-09 16:51:12 +01:00
-# Fuente: C:\Program Files (x86)\Steam\steamapps\common\Half-Life
-# Algoritmo: SHA256
-# Formato: <sha256>  <tamano_bytes>  <ruta_relativa>
+﻿# Local asset manifest (HASHES ONLY; files are not versioned)
+# Generated: 2026-12-09 16:51:12 +01:00
+# Source: C:/Program Files (x86)/Steam/steamapps/common/Half-Life
+# Algorithm: SHA256
+# Format: <sha256>  <size_bytes>  <relative_path>
 D7CC16FEAC5F24649AC4DFC6D8DF8AB11495BCD67DE6E526ECA2E97BF46E6D27  1240  valve/1024_textscheme.txt
 404B9D67B4D872958384B7292E5C07D90700CE46E545C7BB2D39F51EDC2FD440  1252  valve/1152_textscheme.txt
 83DADF7363AC5E53FF7A0957F0B60AED0CC916B7392825475F77AB26A7E45289  1240  valve/1280_textscheme.txt

@@ -1,6 +1,7 @@
-//! Puente C<->Rust durante la transicion; desaparece en la version final.
+//! Temporary C/Rust bridge used while part of the engine or game is still
+//! C/C++.
 //!
-//! H0: crate vacio a la espera de su hito correspondiente.
-//! Ver `docs/progreso.md`.
+//! Empty crate. It is removed in H9, when the binary is fully Rust.
+//! See `WORKSPACE.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]

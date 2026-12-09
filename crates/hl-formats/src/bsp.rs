@@ -1,14 +1,14 @@
-//! Parser de BSP v30 de GoldSrc (Half-Life 1).
+//! GoldSrc (Half-Life 1) BSP v30 parser.
 //!
-//! El formato es el BSP de Quake con los mismos 15 lumps y la versión 30
-//! (`HLBSP_VERSION`). Las estructuras y su tamaño están tomadas de
-//! `common/bspfile.h` de Xash3D FWGS.
+//! The format is the Quake BSP with the same 15 lumps and version 30
+//! (`HLBSP_VERSION`). Structures and sizes come from Xash3D FWGS
+//! `common/bspfile.h`.
 //!
-//! Se leen cabecera, directorio de lumps y las tablas tipadas. Los lumps
-//! grandes (visibilidad y lightmaps) se devuelven como `&[u8]` sin copiar.
+//! The parser reads the header, the lump directory and the typed tables. Large
+//! lumps (visibility and lightmaps) are returned as `&[u8]` without copying.
 //!
-//! Se acepta cualquier BSP v30 válido del juego; un fichero truncado o con un
-//! desplazamiento fuera de rango devuelve `FormatError`, nunca pánico.
+//! Any valid game BSP v30 is accepted; a truncated file or an out-of-range
+//! offset returns `FormatError`, never a panic.
 
 use std::borrow::Cow;
 
@@ -17,13 +17,13 @@ use hl_math::Vec3;
 use crate::error::{FormatError, Result};
 use crate::reader::Reader;
 
-/// Versión de BSP de Half-Life 1.
+/// Half-Life 1 BSP version.
 pub const BSP_VERSION_HL: i32 = 30;
 
-/// Número de lumps de la cabecera.
+/// Number of lumps in the header.
 pub const NUM_LUMPS: usize = 15;
 
-/// Identificador de cada lump, en el orden del formato.
+/// Lump identifier, in format order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum LumpId {
@@ -45,7 +45,7 @@ pub enum LumpId {
 }
 
 impl LumpId {
-    /// Todos los lumps, en orden.
+    /// All lumps, in order.
     pub const ALL: [Self; NUM_LUMPS] = [
         Self::Entities,
         Self::Planes,
@@ -64,40 +64,40 @@ impl LumpId {
         Self::Models,
     ];
 
-    /// Índice del lump en la cabecera.
+    /// Lump index in the header.
     #[inline]
     pub const fn index(self) -> usize {
         self as usize
     }
 }
 
-/// Entrada del directorio de lumps.
+/// Lump directory entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lump {
-    /// Desplazamiento desde el principio del fichero.
+    /// Offset from the start of the file.
     pub file_ofs: usize,
-    /// Longitud en bytes.
+    /// Length in bytes.
     pub file_len: usize,
 }
 
-/// Plano (`dplane_t`, 20 bytes).
+/// Plane (`dplane_t`, 20 bytes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Plane {
     pub normal: Vec3,
     pub dist: f32,
-    /// Eje dominante: 0..=2 ejes, 3 plano arbitrario.
+    /// Dominant axis: 0..=2 axes, 3 arbitrary plane.
     pub kind: i32,
 }
 
-/// Vértice (`dvertex_t`, 12 bytes).
+/// Vertex (`dvertex_t`, 12 bytes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex(pub Vec3);
 
-/// Nodo del BSP (`dnode_t`, 24 bytes).
+/// BSP node (`dnode_t`, 24 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Node {
     pub plane: i32,
-    /// Hijos: los negativos son `-(leaf + 1)`.
+    /// Children: negative values are `-(leaf + 1)`.
     pub children: [i16; 2],
     pub mins: [i16; 3],
     pub maxs: [i16; 3],
@@ -105,62 +105,62 @@ pub struct Node {
     pub num_faces: u16,
 }
 
-/// Hoja del BSP (`dleaf_t`, 28 bytes). La hoja 0 es el sólido genérico.
+/// BSP leaf (`dleaf_t`, 28 bytes). Leaf 0 is the generic solid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Leaf {
     pub contents: i32,
-    /// Desplazamiento a los datos de visibilidad, `-1` si no hay.
+    /// Offset to the visibility data, `-1` when absent.
     pub vis_ofs: i32,
     pub mins: [i16; 3],
     pub maxs: [i16; 3],
     pub first_mark_surface: u16,
     pub num_mark_surfaces: u16,
-    /// Niveles de sonido ambiente (`AMBIENT_WATER`, `AMBIENT_SKY`, ...).
+    /// Ambient sound levels (`AMBIENT_WATER`, `AMBIENT_SKY`, ...).
     pub ambient_level: [u8; 4],
 }
 
-/// Nodo de colisión (`dclipnode_t`, 8 bytes).
+/// Collision node (`dclipnode_t`, 8 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipNode {
     pub plane: i32,
-    /// Hijos: los negativos son contenidos (`CONTENTS_*`).
+    /// Children: negative values are contents (`CONTENTS_*`).
     pub children: [i16; 2],
 }
 
-/// Información de textura de una cara (`dtexinfo_t`, 40 bytes).
+/// Face texture information (`dtexinfo_t`, 40 bytes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TexInfo {
-    /// Matriz de textura `[s/t][xyz offset]`.
+    /// Texture matrix `[s/t][xyz offset]`.
     pub vecs: [[f32; 4]; 2],
-    /// Índice en el lump de texturas, o `-1`.
+    /// Index in the texture lump, or `-1`.
     pub miptex: i32,
     pub flags: i16,
-    /// Extensión de Xash3D; `-1` si no se usa.
+    /// Xash3D extension; `-1` when unused.
     pub face_info: i16,
 }
 
-/// Cara del BSP (`dface_t`, 20 bytes).
+/// BSP face (`dface_t`, 20 bytes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Face {
     pub plane: u16,
-    /// `0` o `1`; el original invierte el plano cuando es 1.
+    /// `0` or `1`; the original inverts the plane when it is 1.
     pub side: i16,
     pub first_edge: i32,
     pub num_edges: i16,
     pub texinfo: i16,
-    /// Estilos de lightmap (0 = normal, 255 = ninguno).
+    /// Lightmap styles (0 = normal, 255 = none).
     pub styles: [u8; 4],
-    /// Desplazamiento a los samples de luz, `-1` si no hay.
+    /// Offset to the light samples, `-1` when absent.
     pub light_ofs: i32,
 }
 
-/// Arista (`dedge_t`, 4 bytes). La arista 0 no se usa.
+/// Edge (`dedge_t`, 4 bytes). Edge 0 is unused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Edge {
     pub v: [u16; 2],
 }
 
-/// Submodelo del BSP (`dmodel_t`, 64 bytes).
+/// BSP submodel (`dmodel_t`, 64 bytes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Model {
     pub mins: Vec3,
@@ -172,31 +172,31 @@ pub struct Model {
     pub num_faces: i32,
 }
 
-/// Cabecera de una textura del lump `LUMP_TEXTURES` (`mip_t`).
+/// Texture header in the `LUMP_TEXTURES` lump (`mip_t`).
 ///
-/// Si `width` o `height` son cero, la textura no está embebida en el BSP y hay
-/// que buscarla en un WAD por el nombre.
+/// If `width` or `height` is zero, the texture is not embedded in the BSP and
+/// must be looked up in a WAD by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BspTexture {
     pub name: String,
     pub width: u32,
     pub height: u32,
-    /// Desplazamientos a los cuatro niveles de mip, relativos al inicio de la
-    /// estructura de la textura.
+    /// Offsets to the four mip levels, relative to the start of the texture
+    /// structure.
     pub offsets: [u32; 4],
-    /// Desplazamiento de la estructura `mip_t` dentro del lump de texturas.
+    /// Offset of the `mip_t` structure inside the texture lump.
     pub lump_offset: usize,
 }
 
 impl BspTexture {
-    /// `true` si los píxeles viven dentro del BSP.
+    /// `true` when the pixels live inside the BSP.
     #[inline]
     pub fn is_embedded(&self) -> bool {
         self.width != 0 && self.height != 0
     }
 }
 
-/// BSP v30 cargado en memoria.
+/// BSP v30 loaded in memory.
 #[derive(Clone, Debug)]
 pub struct Bsp {
     data: Vec<u8>,
@@ -205,7 +205,7 @@ pub struct Bsp {
 }
 
 impl Bsp {
-    /// Parsea la cabecera y valida todos los lumps.
+    /// Parses the header and validates every lump.
     pub fn parse(data: Vec<u8>) -> Result<Self> {
         let mut reader = Reader::new(&data);
         let version = reader.i32()?;
@@ -226,14 +226,14 @@ impl Bsp {
             let len = reader.i32()?;
             if ofs < 0 || len < 0 {
                 return Err(FormatError::InvalidData(
-                    "lump con desplazamiento o longitud negativos",
+                    "lump with negative offset or length",
                 ));
             }
             let ofs = ofs as usize;
             let len = len as usize;
             let end = ofs
                 .checked_add(len)
-                .ok_or(FormatError::InvalidData("lump desborda el fichero"))?;
+                .ok_or(FormatError::InvalidData("lump overflows the file"))?;
             if end > data.len() {
                 return Err(FormatError::BadOffset {
                     offset: ofs,
@@ -254,60 +254,60 @@ impl Bsp {
         })
     }
 
-    /// Versión leída de la cabecera (siempre 30 si el parseo tuvo éxito).
+    /// Version read from the header (always 30 after a successful parse).
     #[inline]
     pub const fn version(&self) -> i32 {
         self.version
     }
 
-    /// Bytes completos del BSP.
+    /// Full BSP bytes.
     #[inline]
     pub fn data(&self) -> &[u8] {
         &self.data
     }
 
-    /// Entrada del directorio de un lump.
+    /// Lump directory entry.
     #[inline]
     pub fn lump(&self, id: LumpId) -> Lump {
         self.lumps[id.index()]
     }
 
-    /// Bytes de un lump, sin copiar.
+    /// Lump bytes, without copying.
     #[inline]
     pub fn lump_data(&self, id: LumpId) -> &[u8] {
         let lump = self.lump(id);
         &self.data[lump.file_ofs..lump.file_ofs + lump.file_len]
     }
 
-    /// Lump de entidades crudo.
+    /// Raw entity lump.
     ///
-    /// Contiene pares clave/valor (`"classname" "worldspawn"`) terminados en
-    /// NUL. Se devuelve en bytes porque los mapas de Half-Life incluyen texto en
-    /// Latin-1 (por ejemplo `c1a3d.bsp`), que no es UTF-8 válido.
+    /// Contains NUL-terminated key/value pairs (`"classname" "worldspawn"`).
+    /// It is returned as bytes because Half-Life maps include Latin-1 text
+    /// (for example `c1a3d.bsp`), which is not valid UTF-8.
     #[inline]
     pub fn entities_bytes(&self) -> &[u8] {
         self.lump_data(LumpId::Entities)
     }
 
-    /// Lump de entidades como texto, con los bytes no UTF-8 sustituidos por
-    /// `U+FFFD`. Las claves y valores ASCII no se alteran.
+    /// Entity lump as text, with non-UTF-8 bytes replaced by `U+FFFD`.
+    /// ASCII keys and values are unchanged.
     pub fn entities(&self) -> Cow<'_, str> {
         String::from_utf8_lossy(self.entities_bytes())
     }
 
-    /// Lightmaps crudos (ya sin cabecera).
+    /// Raw lightmaps (header already removed).
     #[inline]
     pub fn lighting(&self) -> &[u8] {
         self.lump_data(LumpId::Lighting)
     }
 
-    /// Datos de visibilidad crudos.
+    /// Raw visibility data.
     #[inline]
     pub fn visibility(&self) -> &[u8] {
         self.lump_data(LumpId::Visibility)
     }
 
-    /// Tabla de planos.
+    /// Plane table.
     pub fn planes(&self) -> Result<Vec<Plane>> {
         const SIZE: usize = 20;
         let data = self.lump_data(LumpId::Planes);
@@ -325,11 +325,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de vértices.
+    /// Vertex table.
     pub fn vertices(&self) -> Result<Vec<Vertex>> {
         const SIZE: usize = 12;
         let data = self.lump_data(LumpId::Vertices);
-        check_record_size("vértices", data.len(), SIZE)?;
+        check_record_size("vertices", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -339,11 +339,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de nodos.
+    /// Node table.
     pub fn nodes(&self) -> Result<Vec<Node>> {
         const SIZE: usize = 24;
         let data = self.lump_data(LumpId::Nodes);
-        check_record_size("nodos", data.len(), SIZE)?;
+        check_record_size("nodes", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -360,11 +360,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de hojas. La hoja 0 es el sólido genérico.
+    /// Leaf table. Leaf 0 is the generic solid.
     pub fn leaves(&self) -> Result<Vec<Leaf>> {
         const SIZE: usize = 28;
         let data = self.lump_data(LumpId::Leafs);
-        check_record_size("hojas", data.len(), SIZE)?;
+        check_record_size("leafs", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -384,11 +384,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de nodos de colisión.
+    /// Collision node table.
     pub fn clip_nodes(&self) -> Result<Vec<ClipNode>> {
         const SIZE: usize = 8;
         let data = self.lump_data(LumpId::ClipNodes);
-        check_record_size("nodos de colisión", data.len(), SIZE)?;
+        check_record_size("clip nodes", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -401,7 +401,7 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de información de textura.
+    /// Texture information table.
     pub fn tex_info(&self) -> Result<Vec<TexInfo>> {
         const SIZE: usize = 40;
         let data = self.lump_data(LumpId::TexInfo);
@@ -420,11 +420,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de caras.
+    /// Face table.
     pub fn faces(&self) -> Result<Vec<Face>> {
         const SIZE: usize = 20;
         let data = self.lump_data(LumpId::Faces);
-        check_record_size("caras", data.len(), SIZE)?;
+        check_record_size("faces", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -446,11 +446,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de aristas.
+    /// Edge table.
     pub fn edges(&self) -> Result<Vec<Edge>> {
         const SIZE: usize = 4;
         let data = self.lump_data(LumpId::Edges);
-        check_record_size("aristas", data.len(), SIZE)?;
+        check_record_size("edges", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -462,7 +462,7 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de superficies de cada cara (`dsurfedge_t`: `i32`).
+    /// Surface list of each face (`dsurfedge_t`: `i32`).
     pub fn surf_edges(&self) -> Result<Vec<i32>> {
         const SIZE: usize = 4;
         let data = self.lump_data(LumpId::SurfEdges);
@@ -476,7 +476,7 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de marcas de superficie de las hojas (`dmarkface_t`: `u16`).
+    /// Leaf surface marks (`dmarkface_t`: `u16`).
     pub fn mark_surfaces(&self) -> Result<Vec<u16>> {
         const SIZE: usize = 2;
         let data = self.lump_data(LumpId::MarkSurfaces);
@@ -490,11 +490,11 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Tabla de submodelos. El modelo 0 es el mundo.
+    /// Submodel table. Model 0 is the world.
     pub fn models(&self) -> Result<Vec<Model>> {
         const SIZE: usize = 64;
         let data = self.lump_data(LumpId::Models);
-        check_record_size("modelos", data.len(), SIZE)?;
+        check_record_size("models", data.len(), SIZE)?;
 
         let mut reader = Reader::new(data);
         let mut out = Vec::with_capacity(data.len() / SIZE);
@@ -512,7 +512,7 @@ impl Bsp {
         Ok(out)
     }
 
-    /// Cabeceras de las texturas (`dmiptexlump_t` + `mip_t`).
+    /// Texture headers (`dmiptexlump_t` + `mip_t`).
     pub fn textures(&self) -> Result<Vec<BspTexture>> {
         let data = self.lump_data(LumpId::Textures);
         if data.is_empty() {
@@ -522,7 +522,7 @@ impl Bsp {
         let mut reader = Reader::new(data);
         let count = reader.i32()?;
         if count < 0 {
-            return Err(FormatError::InvalidData("número de texturas negativo"));
+            return Err(FormatError::InvalidData("negative texture count"));
         }
         let count = count as usize;
 
@@ -531,7 +531,7 @@ impl Bsp {
             let ofs = reader.i32()?;
             if ofs < 0 {
                 return Err(FormatError::InvalidData(
-                    "desplazamiento de textura negativo (textura externa sin cabecera)",
+                    "negative texture offset (external texture without header)",
                 ));
             }
             let ofs = ofs as usize;
@@ -562,15 +562,14 @@ impl Bsp {
         Ok(textures)
     }
 
-    /// Píxeles de un nivel de mip de una textura embebida.
+    /// Pixels of one mip level of an embedded texture.
     ///
-    /// Los desplazamientos de `mip_t` son relativos al inicio de la estructura
-    /// de la textura. Devuelve el tamaño de nivel calculado por el formato
-    /// (`max(1, ancho >> nivel) * max(1, alto >> nivel)`).
+    /// `mip_t` offsets are relative to the start of the texture structure.
+    /// Returns the level size defined by the format
+    /// (`max(1, width >> level) * max(1, height >> level)`).
     ///
-    /// Devuelve `Ok(None)` si el desplazamiento del nivel es cero: el BSP no
-    /// guarda ese nivel y el motor lo regenera (es habitual en mapas de
-    /// Half-Life).
+    /// Returns `Ok(None)` when the level offset is zero: the BSP does not store
+    /// that level and the engine regenerates it (common in Half-Life maps).
     pub fn mip_pixels<'a>(
         &'a self,
         texture: &BspTexture,
@@ -579,11 +578,11 @@ impl Bsp {
         const HEADER: usize = 40;
         if !texture.is_embedded() {
             return Err(FormatError::InvalidData(
-                "la textura no está embebida en el BSP",
+                "texture is not embedded in the BSP",
             ));
         }
         if level >= 4 {
-            return Err(FormatError::InvalidData("nivel de mip fuera de rango"));
+            return Err(FormatError::InvalidData("mip level out of range"));
         }
 
         let ofs = texture.offsets[level] as usize;
@@ -591,9 +590,7 @@ impl Bsp {
             return Ok(None);
         }
         if ofs < HEADER {
-            return Err(FormatError::InvalidData(
-                "desplazamiento de mip dentro de la cabecera",
-            ));
+            return Err(FormatError::InvalidData("mip offset inside the header"));
         }
 
         let data = self.lump_data(LumpId::Textures);
@@ -602,10 +599,10 @@ impl Bsp {
 
         let begin = start
             .checked_add(ofs)
-            .ok_or(FormatError::InvalidData("desbordamiento de mip"))?;
+            .ok_or(FormatError::InvalidData("mip overflow"))?;
         let end = begin
             .checked_add(size)
-            .ok_or(FormatError::InvalidData("desbordamiento de mip"))?;
+            .ok_or(FormatError::InvalidData("mip overflow"))?;
         if end > data.len() {
             return Err(FormatError::BadOffset {
                 offset: begin,
@@ -621,32 +618,26 @@ impl Bsp {
 fn check_record_size(label: &'static str, len: usize, size: usize) -> Result<()> {
     if len % size != 0 {
         return Err(match label {
-            "planes" => FormatError::InvalidData("lump de planos con tamaño no múltiplo de 20"),
-            "vértices" => {
-                FormatError::InvalidData("lump de vértices con tamaño no múltiplo de 12")
-            }
-            "nodos" => FormatError::InvalidData("lump de nodos con tamaño no múltiplo de 24"),
-            "hojas" => FormatError::InvalidData("lump de hojas con tamaño no múltiplo de 28"),
-            "nodos de colisión" => {
-                FormatError::InvalidData("lump de clipnodes con tamaño no múltiplo de 8")
-            }
-            "texinfo" => FormatError::InvalidData("lump de texinfo con tamaño no múltiplo de 40"),
-            "caras" => FormatError::InvalidData("lump de caras con tamaño no múltiplo de 20"),
-            "aristas" => FormatError::InvalidData("lump de aristas con tamaño no múltiplo de 4"),
-            "surfedges" => {
-                FormatError::InvalidData("lump de surfedges con tamaño no múltiplo de 4")
-            }
+            "planes" => FormatError::InvalidData("plane lump size is not a multiple of 20"),
+            "vertices" => FormatError::InvalidData("vertex lump size is not a multiple of 12"),
+            "nodes" => FormatError::InvalidData("node lump size is not a multiple of 24"),
+            "leafs" => FormatError::InvalidData("leaf lump size is not a multiple of 28"),
+            "clip nodes" => FormatError::InvalidData("clipnode lump size is not a multiple of 8"),
+            "texinfo" => FormatError::InvalidData("texinfo lump size is not a multiple of 40"),
+            "faces" => FormatError::InvalidData("face lump size is not a multiple of 20"),
+            "edges" => FormatError::InvalidData("edge lump size is not a multiple of 4"),
+            "surfedges" => FormatError::InvalidData("surfedge lump size is not a multiple of 4"),
             "marksurfaces" => {
-                FormatError::InvalidData("lump de marksurfaces con tamaño no múltiplo de 2")
+                FormatError::InvalidData("marksurface lump size is not a multiple of 2")
             }
-            "modelos" => FormatError::InvalidData("lump de modelos con tamaño no múltiplo de 64"),
-            _ => FormatError::InvalidData("lump con tamaño no válido"),
+            "models" => FormatError::InvalidData("model lump size is not a multiple of 64"),
+            _ => FormatError::InvalidData("invalid lump size"),
         });
     }
     Ok(())
 }
 
-/// Tamaño en bytes de un nivel de mip.
+/// Size in bytes of one mip level.
 #[inline]
 fn level_size(width: u32, height: u32, level: usize) -> usize {
     let shift = level as u32;
@@ -659,7 +650,7 @@ fn level_size(width: u32, height: u32, level: usize) -> usize {
 mod tests {
     use super::*;
 
-    /// Constructor de BSP sintéticos para tests.
+    /// Builder for synthetic BSP files used by the tests.
     struct BspBuilder {
         lumps: Vec<Vec<u8>>,
     }
@@ -731,16 +722,16 @@ mod tests {
             .set(LumpId::Models, model_bytes())
             .build();
 
-        let bsp = Bsp::parse(data).expect("BSP válido");
+        let bsp = Bsp::parse(data).expect("valid BSP");
         assert_eq!(bsp.version(), BSP_VERSION_HL);
         assert!(bsp.entities().contains("worldspawn"));
 
-        let planes = bsp.planes().expect("planos");
+        let planes = bsp.planes().expect("planes");
         assert_eq!(planes.len(), 1);
         assert_eq!(planes[0].normal, Vec3::new(0.0, 0.0, 1.0));
         assert_eq!(planes[0].kind, 2);
 
-        let models = bsp.models().expect("modelos");
+        let models = bsp.models().expect("models");
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].head_node, [-1, -1, -1, -1]);
         assert_eq!(models[0].num_faces, 2);
@@ -761,7 +752,7 @@ mod tests {
     #[test]
     fn rejects_lump_outside_file() {
         let mut data = BspBuilder::new().build();
-        // Primer lump (entities) con longitud enorme.
+        // First lump (entities) with a huge length.
         data[8..12].copy_from_slice(&0x7fff_ffffi32.to_le_bytes());
         assert!(Bsp::parse(data).is_err());
     }
@@ -769,13 +760,13 @@ mod tests {
     #[test]
     fn rejects_lump_with_bad_record_size() {
         let data = BspBuilder::new().set(LumpId::Planes, vec![0u8; 3]).build();
-        let bsp = Bsp::parse(data).expect("cabecera válida");
+        let bsp = Bsp::parse(data).expect("valid header");
         assert!(bsp.planes().is_err());
     }
 
     #[test]
     fn parses_embedded_and_external_textures() {
-        // Lump de texturas: count=2, dos offsets, luego dos mip_t.
+        // Texture lump: count=2, two offsets, then two mip_t structures.
         let header_len: i32 = 4 + 2 * 4;
         let mut lump = Vec::new();
         lump.extend_from_slice(&2i32.to_le_bytes());
@@ -790,7 +781,7 @@ mod tests {
         mip.extend_from_slice(&104u32.to_le_bytes());
         mip.extend_from_slice(&144u32.to_le_bytes());
         mip.extend_from_slice(&164u32.to_le_bytes());
-        // mip0 = 256 bytes de un patrón conocido.
+        // mip0 = 256 bytes of a known pattern.
         assert_eq!(mip.len(), 40);
         mip.extend(std::iter::repeat_n(7u8, 256));
         mip.extend(std::iter::repeat_n(8u8, 64));
@@ -808,8 +799,8 @@ mod tests {
         lump.extend_from_slice(&external);
 
         let data = BspBuilder::new().set(LumpId::Textures, lump).build();
-        let bsp = Bsp::parse(data).expect("BSP válido");
-        let textures = bsp.textures().expect("texturas");
+        let bsp = Bsp::parse(data).expect("valid BSP");
+        let textures = bsp.textures().expect("textures");
 
         assert_eq!(textures.len(), 2);
         assert_eq!(textures[0].name, "stone");
@@ -819,15 +810,15 @@ mod tests {
 
         let mip0 = bsp
             .mip_pixels(&textures[0], 0)
-            .expect("mip0 válido")
-            .expect("mip0 presente");
+            .expect("valid mip0")
+            .expect("mip0 present");
         assert_eq!(mip0.len(), 256);
         assert!(mip0.iter().all(|b| *b == 7));
 
         let mip3 = bsp
             .mip_pixels(&textures[0], 3)
-            .expect("mip3 válido")
-            .expect("mip3 presente");
+            .expect("valid mip3")
+            .expect("mip3 present");
         assert_eq!(mip3.len(), 4);
         assert!(bsp.mip_pixels(&textures[1], 0).is_err());
     }

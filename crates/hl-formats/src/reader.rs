@@ -1,11 +1,11 @@
-//! Lector binario little-endian con comprobaciones de límites.
+//! Little-endian binary reader with bounds checks.
 //!
-//! GoldSrc guarda todos los formatos en little-endian, sin alineación: se leen
-//! campos de uno en uno, igual que el motor.
+//! GoldSrc stores every format in little-endian with no alignment: fields are
+//! read one by one, exactly as the engine does.
 
 use crate::error::{FormatError, Result};
 
-/// Cursor sobre un trozo de bytes.
+/// Cursor over a byte slice.
 #[derive(Clone, Copy, Debug)]
 pub struct Reader<'a> {
     data: &'a [u8],
@@ -13,31 +13,31 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// Crea un lector al principio de `data`.
+    /// Creates a reader at the start of `data`.
     #[inline]
     pub const fn new(data: &'a [u8]) -> Self {
         Self { data, pos: 0 }
     }
 
-    /// Posición actual dentro del trozo.
+    /// Current position inside the slice.
     #[inline]
     pub const fn position(&self) -> usize {
         self.pos
     }
 
-    /// Bytes que quedan por leer.
+    /// Bytes left to read.
     #[inline]
     pub fn remaining(&self) -> usize {
         self.data.len() - self.pos
     }
 
-    /// `true` si no queda nada por leer.
+    /// `true` when nothing is left to read.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.remaining() == 0
     }
 
-    /// Mueve el cursor a `pos` (absoluta dentro del trozo).
+    /// Moves the cursor to `pos` (absolute inside the slice).
     pub fn seek(&mut self, pos: usize) -> Result<()> {
         if pos > self.data.len() {
             return Err(FormatError::BadOffset {
@@ -50,12 +50,12 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// Salta `count` bytes.
+    /// Skips `count` bytes.
     pub fn skip(&mut self, count: usize) -> Result<()> {
         self.bytes(count).map(|_| ())
     }
 
-    /// Devuelve los siguientes `count` bytes y avanza.
+    /// Returns the next `count` bytes and advances.
     pub fn bytes(&mut self, count: usize) -> Result<&'a [u8]> {
         let available = self.remaining();
         if count > available {
@@ -70,44 +70,44 @@ impl<'a> Reader<'a> {
         Ok(&self.data[start..self.pos])
     }
 
-    /// Lee un `u8`.
+    /// Reads a `u8`.
     pub fn u8(&mut self) -> Result<u8> {
         Ok(self.bytes(1)?[0])
     }
 
-    /// Lee un `i8`.
+    /// Reads an `i8`.
     pub fn i8(&mut self) -> Result<i8> {
         Ok(self.u8()? as i8)
     }
 
-    /// Lee un `u16` little-endian.
+    /// Reads a little-endian `u16`.
     pub fn u16(&mut self) -> Result<u16> {
         let b = self.bytes(2)?;
         Ok(u16::from_le_bytes([b[0], b[1]]))
     }
 
-    /// Lee un `i16` little-endian.
+    /// Reads a little-endian `i16`.
     pub fn i16(&mut self) -> Result<i16> {
         Ok(self.u16()? as i16)
     }
 
-    /// Lee un `u32` little-endian.
+    /// Reads a little-endian `u32`.
     pub fn u32(&mut self) -> Result<u32> {
         let b = self.bytes(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    /// Lee un `i32` little-endian.
+    /// Reads a little-endian `i32`.
     pub fn i32(&mut self) -> Result<i32> {
         Ok(self.u32()? as i32)
     }
 
-    /// Lee un `f32` IEEE-754 little-endian.
+    /// Reads a little-endian IEEE-754 `f32`.
     pub fn f32(&mut self) -> Result<f32> {
         Ok(f32::from_bits(self.u32()?))
     }
 
-    /// Lee `count` `f32`.
+    /// Reads `N` `f32` values.
     pub fn f32_array<const N: usize>(&mut self) -> Result<[f32; N]> {
         let mut out = [0.0; N];
         for value in &mut out {
@@ -116,7 +116,7 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
-    /// Lee `count` `i32`.
+    /// Reads `N` `i32` values.
     pub fn i32_array<const N: usize>(&mut self) -> Result<[i32; N]> {
         let mut out = [0; N];
         for value in &mut out {
@@ -125,7 +125,7 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
-    /// Lee `count` `i16`.
+    /// Reads `N` `i16` values.
     pub fn i16_array<const N: usize>(&mut self) -> Result<[i16; N]> {
         let mut out = [0; N];
         for value in &mut out {
@@ -134,7 +134,7 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
-    /// Lee `count` `u16`.
+    /// Reads `N` `u16` values.
     pub fn u16_array<const N: usize>(&mut self) -> Result<[u16; N]> {
         let mut out = [0; N];
         for value in &mut out {
@@ -143,17 +143,17 @@ impl<'a> Reader<'a> {
         Ok(out)
     }
 
-    /// Lee un nombre de longitud fija y lo corta en el primer NUL.
+    /// Reads a fixed-length name and cuts it at the first NUL.
     ///
-    /// Los nombres de GoldSrc son ASCII; si aparece algún byte no ASCII se
-    /// sustituye por `U+FFFD` en vez de fallar, para no rechazar assets raros.
+    /// GoldSrc names are ASCII; a non-ASCII byte is replaced with `U+FFFD`
+    /// instead of failing, so unusual assets are not rejected.
     pub fn fixed_name(&mut self, len: usize) -> Result<String> {
         let raw = self.bytes(len)?;
         let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
         Ok(String::from_utf8_lossy(&raw[..end]).into_owned())
     }
 
-    /// Devuelve la firma de cuatro bytes sin avanzar.
+    /// Returns the four-byte signature without advancing.
     pub fn peek_magic(&self) -> [u8; 4] {
         let mut out = [0u8; 4];
         for (i, byte) in out.iter_mut().enumerate() {
@@ -198,11 +198,11 @@ mod tests {
     fn fixed_name_stops_at_nul_and_keeps_non_ascii() {
         let data = b"HLSTONE\0abcdefgh";
         let mut reader = Reader::new(data);
-        assert_eq!(reader.fixed_name(16).expect("nombre"), "HLSTONE");
+        assert_eq!(reader.fixed_name(16).expect("name"), "HLSTONE");
         assert_eq!(reader.remaining(), 0);
 
         let mut reader = Reader::new(&[0xff, 0xfe, 0x00]);
-        assert_eq!(reader.fixed_name(3).expect("nombre"), "\u{fffd}\u{fffd}");
+        assert_eq!(reader.fixed_name(3).expect("name"), "\u{fffd}\u{fffd}");
     }
 
     #[test]
@@ -210,7 +210,7 @@ mod tests {
         let data = [0u8; 4];
         let mut reader = Reader::new(&data);
         assert!(reader.seek(5).is_err());
-        reader.seek(4).expect("fin exacto");
+        reader.seek(4).expect("exact end");
         assert!(reader.is_empty());
     }
 }

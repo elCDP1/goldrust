@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Hook pre-commit:
-#   1. Rechaza archivos que .gitignore excluye (assets, binarios, config local).
-#   2. Si hay cambios .rs, exige `cargo fmt --check` y `cargo clippy -D warnings`.
+# Pre-commit hook:
+#   1. Rejects files that .gitignore excludes (assets, binaries, local config).
+#   2. If .rs files changed, requires `cargo fmt --check` and
+#      `cargo clippy -D warnings`.
 #
-# Activar con: git config core.hooksPath .githooks
+# Enable with: git config core.hooksPath .githooks
 
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-# 1. Archivos ignorados colados con `git add -f`.
+# 1. Ignored files forced into the index.
 if git diff --cached --name-only -z | git check-ignore --no-index -z --stdin >/dev/null 2>&1; then
-    echo "pre-commit: hay archivos ignorados en el commit:" >&2
+    echo "pre-commit: the commit contains ignored files:" >&2
     git diff --cached --name-only -z | git check-ignore --no-index -z --stdin | tr '\0' '\n' >&2
-    echo "Quita esos archivos del commit (assets, binarios, config.local.toml...)." >&2
+    echo "Remove those files from the commit (assets, binaries, config.local.toml...)." >&2
     exit 1
 fi
 
-# 2. Formato y lint solo si se toca código Rust.
+# 2. Format and lint only when Rust code changes.
 staged_rs="$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs' || true)"
 if [ -n "$staged_rs" ]; then
     echo "pre-commit: cargo fmt --check"

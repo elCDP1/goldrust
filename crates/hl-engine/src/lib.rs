@@ -1,6 +1,6 @@
-//! Bucle principal, consola/cvars, VFS, sonido y entrada.
+//! Host loop, console and cvars, VFS, sound and input.
 //!
-//! H0: crate vacio a la espera de su hito correspondiente.
-//! Ver `docs/progreso.md`.
+//! Empty crate, waiting for milestone H6.
+//! See `WORKSPACE.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]

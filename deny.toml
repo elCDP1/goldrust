@@ -1,10 +1,10 @@
-# Configuración de cargo-deny. Validada con `cargo deny check` (cargo-deny
-# 0.19, 2026-12-09): advisories/bans/licenses/sources OK. Los avisos de
-# "license-not-encountered" son normales mientras el árbol de dependencias sea
-# mínimo; desaparecerán al añadir crates.
+# cargo-deny configuration. Validated with `cargo deny check` (cargo-deny
+# 0.19, 2026-12-09): advisories/bans/licenses/sources pass. The
+# "license-not-encountered" warnings are normal while the dependency tree is
+# minimal; they disappear as crates are added.
 #
-# Licencias permitidas: solo las compatibles con GPL-3.0-only para el binario
-# final. Cualquier licencia no listada hace fallar el check y requiere revisión.
+# Allowed licences: only those compatible with GPL-3.0-only for the final
+# binary. Any licence not listed here fails the check and needs review.
 
 [advisories]
 yanked = "deny"
@@ -32,11 +32,11 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
-# Las dependencias entre crates del workspace usan `path` sin versión.
-# `cargo-deny` las marca como wildcard; se permiten solo si son rutas locales.
+# Workspace crates depend on each other by `path` without a version.
+# cargo-deny reports them as wildcards; allow them only for local paths.
 allow-wildcard-paths = true
 deny = [
-    # Nada de runtimes/telemetría de Steam (regla del proyecto)
+    # No Steam runtime or telemetry (project rule)
     { name = "steamworks" },
     { name = "steamworks-sys" },
 ]

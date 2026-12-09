@@ -1,6 +1,6 @@
-//! Protocolo de red y capa multijugador (fase futura, no prioritaria).
+//! Networking and multiplayer.
 //!
-//! H0: crate vacio a la espera de su hito correspondiente.
-//! Ver `docs/progreso.md`.
+//! Empty crate, waiting for milestone H11 (optional).
+//! See `WORKSPACE.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]

@@ -1,6 +1,6 @@
 [package]
 name = "hl-math"
-description = "Matematicas con semantica float del original: vec3, angulos, matrices, utilidades."
+description = "Original float semantics: vec3, angles, matrices and helpers."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

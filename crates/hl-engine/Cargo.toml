@@ -1,6 +1,6 @@
 [package]
 name = "hl-engine"
-description = "Bucle principal, consola/cvars, VFS, sonido y entrada."
+description = "Host loop, console and cvars, VFS, sound and input."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

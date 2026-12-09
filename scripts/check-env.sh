@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Comprueba el entorno del proyecto e imprime OK/FALTA por elemento.
+# Checks the project environment and prints OK/MISSING for each item.
 #
-# Uso:
+# Usage:
 #   bash scripts/check-env.sh
 #
-# Devuelve 0 si todo lo imprescindible está presente, 1 en caso contrario.
-# Los assets se localizan por HL_ASSETS_DIR o por la clave `assets_dir` de
-# config.local.toml (ambos fuera de git).
+# Returns 0 when every required item is present, 1 otherwise.
+# Assets are located through HL_ASSETS_DIR or the `assets_dir` key in
+# config.local.toml (both outside Git).
 
 set -u
 
@@ -18,7 +18,7 @@ green()  { printf '\033[32m%s\033[0m' "$1"; }
 red()    { printf '\033[31m%s\033[0m' "$1"; }
 yellow() { printf '\033[33m%s\033[0m' "$1"; }
 
-# $1 = comando, $2 = yes/opcional
+# $1 = command, $2 = yes/optional
 check_cmd() {
     local name="$1" required="$2" path
     if path="$(command -v "$name" 2>/dev/null)"; then
@@ -26,30 +26,30 @@ check_cmd() {
         ok=$((ok + 1))
     else
         if [ "$required" = "yes" ]; then
-            printf '[%s] %-18s %s\n' "$(red FALTA)" "$name" "imprescindible"
+            printf '[%s] %-18s %s\n' "$(red MISSING)" "$name" "required"
             fail=$((fail + 1))
         else
-            printf '[%s] %-18s %s\n' "$(yellow FALTA)" "$name" "recomendado (no bloquea)"
+            printf '[%s] %-18s %s\n' "$(yellow MISSING)" "$name" "recommended (not blocking)"
             warn=$((warn + 1))
         fi
     fi
 }
 
-echo "== Sistema =="
-uname -a 2>/dev/null || echo "uname no disponible"
+echo "== System =="
+uname -a 2>/dev/null || echo "uname not available"
 echo
 
-echo "== Toolchain y herramientas =="
+echo "== Toolchain and tools =="
 check_cmd rustc   yes
 check_cmd cargo   yes
 check_cmd git     yes
-check_cmd rustup  opcional
-check_cmd just    opcional
-check_cmd python3 opcional
-check_cmd node    opcional
-check_cmd java    opcional
-check_cmd cmake   opcional
-check_cmd ninja   opcional
+check_cmd rustup  optional
+check_cmd just    optional
+check_cmd python3 optional
+check_cmd node    optional
+check_cmd java    optional
+check_cmd cmake   optional
+check_cmd ninja   optional
 echo
 
 if command -v rustc >/dev/null 2>&1; then
@@ -59,11 +59,11 @@ if command -v cargo >/dev/null 2>&1; then
     echo "cargo:  $(cargo --version)"
 fi
 if command -v rustup >/dev/null 2>&1; then
-    echo "host:   $(rustup show active-toolchain 2>/dev/null || echo 'desconocido')"
+    echo "host:   $(rustup show active-toolchain 2>/dev/null || echo 'unknown')"
 fi
 echo
 
-echo "== Assets (copia local del usuario) =="
+echo "== Assets (local copy owned by the user) =="
 assets_dir="${HL_ASSETS_DIR:-}"
 
 if [ -z "$assets_dir" ] && [ -f config.local.toml ]; then
@@ -71,10 +71,10 @@ if [ -z "$assets_dir" ] && [ -f config.local.toml ]; then
 fi
 
 if [ -z "$assets_dir" ]; then
-    printf '[%s] %s\n' "$(red FALTA)" "HL_ASSETS_DIR / config.local.toml sin definir"
+    printf '[%s] %s\n' "$(red MISSING)" "HL_ASSETS_DIR / config.local.toml not set"
     fail=$((fail + 1))
 else
-    # Traduce rutas Windows (C:/...) al formato de WSL para poder comprobarlas.
+    # Translate Windows paths (C:/...) to the WSL form so they can be checked.
     probe="$assets_dir"
     case "$probe" in
         [A-Za-z]:/*)
@@ -84,22 +84,22 @@ else
             ;;
     esac
     if [ -d "$probe/valve" ]; then
-        printf '[%s] %-18s %s\n' "$(green OK)" "assets" "$assets_dir (valve/ presente)"
+        printf '[%s] %-18s %s\n' "$(green OK)" "assets" "$assets_dir (valve/ present)"
         ok=$((ok + 1))
     else
-        printf '[%s] %-18s %s\n' "$(red FALTA)" "assets" "$assets_dir (falta valve/)"
+        printf '[%s] %-18s %s\n' "$(red MISSING)" "assets" "$assets_dir (missing valve/)"
         fail=$((fail + 1))
     fi
 fi
 echo
 
-echo "Resumen: $ok OK, $fail FALTAN imprescindibles, $warn recomendados ausentes"
+echo "Summary: $ok OK, $fail required missing, $warn recommended missing"
 if [ "$fail" -ne 0 ]; then
-    echo "Revisa AGENTS.md §2.4 para instalar lo que falta."
+    echo "See AGENTS.md for what to install."
     exit 1
 fi
 if [ "$warn" -ne 0 ]; then
-    echo "Entorno mínimo listo; instala los recomendados que necesites."
+    echo "Minimum environment ready; install the recommended tools you need."
 else
-    echo "Entorno listo."
+    echo "Environment ready."
 fi

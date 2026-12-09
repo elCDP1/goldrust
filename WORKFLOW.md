@@ -1,106 +1,103 @@
-# WORKFLOW.md — cómo se trabaja en goldrust
+# WORKFLOW.md — how work is done in goldrust
 
-> Este documento describe el **proceso**: descargar, planificar, implementar,
-> verificar, commitear, etiquetar y cerrar sesión. Las **reglas** (assets,
-> licencias, mecánicas, git, seguridad) están en [`AGENTS.md`](AGENTS.md); aquí
-> no se duplican, se enlazan.
+> This document describes the **process**: start a session, plan, implement,
+> verify, commit, tag and close. The permanent rules (assets, licences,
+> mechanics, Git, safety) are in [`AGENTS.md`](AGENTS.md). Technical context and
+> current state are in [`WORKSPACE.md`](WORKSPACE.md). Those files are not
+> duplicated here.
 >
-> Repositorio: `C:\Users\Ander\Documents\GIT\goldrust`
+> Repository: `C:\Users\Ander\Documents\GIT\goldrust`
 > (WSL: `/mnt/c/Users/Ander/Documents/GIT/goldrust`).
-> Última revisión: 2026-12-09.
+> Last review: 2026-12-09.
 
 ---
 
-## 0. Antes de empezar una sesión
+## 0. Before a session
 
 ```bash
 cd /mnt/c/Users/Ander/Documents/GIT/goldrust   # WSL
-# o: cd C:\Users\Ander\Documents\GIT\goldrust  # PowerShell
+# or: cd 'C:\Users\Ander\Documents\GIT\goldrust'   # Git Bash
 
 git status
 git branch --show-current
 git log --oneline -5
 git tag -l "checkpoint/*"
-bash scripts/check-env.sh        # o: just env
+bash scripts/check-env.sh        # or: just env
 ```
 
-Comprobar:
+Check:
 
-- [ ] Rama actual correcta (`main` o `feat/...`/`fix/...`).
-- [ ] Árbol limpio o con cambios propios identificados.
-- [ ] Entorno verde (o saber qué falta y por qué).
-- [ ] Leídos `docs/progreso.md` y la última entrada de `docs/decisiones.md`.
+- [ ] Correct branch (`main`, `feat/...`, `fix/...`).
+- [ ] Clean tree, or known local changes.
+- [ ] Environment green, or the missing pieces are known and explained.
+- [ ] `WORKSPACE.md` §1 and the latest `docs/progreso.md` entry are read.
 
-Si el árbol tiene cambios ajenos, **no** se descartan: se investigan o se
-pregunta antes de tocarlos.
-
----
-
-## 1. Ciclo general de trabajo
-
-El ciclo completo, de principio a fin:
-
-1. **Descargar/sincronizar referencias.** `just fetch` clona o actualiza
-   `vendor/` con `git clone --recursive` / `git submodule update --init --recursive`
-   y registra los commits exactos en `docs/vendor-pins.md`.
-   Los assets los aporta el usuario (`HL_ASSETS_DIR` o `config.local.toml`); el
-   agente **nunca** los descarga de terceros.
-2. **Preparar el repositorio** (solo si no existe). Ver §2.
-3. **Planificar la unidad de trabajo.** Elegir **UN** módulo, función o formato
-   pequeño y verificable (p. ej. "parser de WAD3", "`PM_Friction`"). Crear rama
-   `feat/<módulo>-<descripción>` o `fix/<ámbito>-<descripción>`.
-4. **Entender el comportamiento.** Leer las fuentes abiertas de referencia
-   (Xash3D, hlsdk-portable, Half-Life SDK, ReHLDS) y, si hace falta, consultar el
-   binario original con REA/Ghidra **en local** (solo para entender y verificar;
-   nada de copiar pseudocódigo).
-5. **Escribir tests primero** (o a la vez): unitarios, de propiedades
-   (`proptest`) y de paridad contra trazas del original. Para parsers, tests con
-   los archivos reales del usuario y `cargo fuzz`.
-6. **Implementar en Rust** (última estable, edición 2024) con FFI mientras el
-   resto siga en C.
-7. **Verificar** con `just check` (o la parte disponible) y con los tests
-   específicos del módulo. Si algo falla, no se hace commit de "terminado": se
-   arregla o se revierte.
-8. **Commit atómico** (§3) y, si cierra un hito, **tag de checkpoint** (§4).
-9. **Registrar**: actualizar `docs/progreso.md` (módulo, estado, % de paridad,
-   deuda técnica) y `docs/decisiones.md` si hubo decisiones.
-10. **Fusionar** la rama a `main` solo con la puerta de calidad en verde
-    (`git merge --no-ff` para conservar la historia de cada unidad).
+If the tree contains changes you did not make, do not discard them. Inspect
+them, or ask before touching them.
 
 ---
 
-## 2. Repositorio y primer arranque
+## 1. General work cycle
 
-### 2.1 Si el repositorio ya existe (caso actual)
+1. **Sync references.** `just fetch` updates `vendor/` and regenerates
+   [`docs/vendor-pins.md`](docs/vendor-pins.md). The user provides assets via
+   `HL_ASSETS_DIR` or `config.local.toml`; the agent never downloads them.
+2. **Prepare the repository** only if needed. See §2.
+3. **Plan one unit of work.** Pick one small, verifiable module, function or
+   format (for example "MDL header" or "`PM_WalkMove`"). Create
+   `feat/<module>-<description>` or `fix/<area>-<description>`.
+4. **Understand the behaviour.** Read the permitted reference sources
+   (Xash3D, hlsdk-portable, the Half-Life SDK, ReHLDS). Use REA/Ghidra on the
+   local original binary only to understand and verify. Never copy
+   pseudocode.
+5. **Write tests first or with the code**: unit tests, property tests
+   (`proptest`) and parity tests against oracle traces. For parsers, test with
+   the user's real files and with `cargo fuzz`.
+6. **Implement in Rust** (stable, edition 2024). Use FFI only while the rest
+   of the system is still C.
+7. **Verify** with the relevant part of `just check` and the module tests. If
+   something fails, fix it or revert it. Do not commit work labelled "done".
+8. **Commit atomically** (§3) and tag a checkpoint when a milestone closes
+   (§4).
+9. **Record**: update `docs/progreso.md` (unit, state, parity, technical
+   debt) and `docs/decisiones.md` for any decision.
+10. **Merge** the branch to `main` only with the quality gate green. Use
+    `git merge --no-ff` to keep the history of each unit.
 
-El repositorio ya existe y tiene historia. **No** se ejecuta `git init` de nuevo.
+---
+
+## 2. Repository and first start
+
+### 2.1 Existing repository (current case)
+
+The repository already has history. **Do not** run `git init` again.
 
 ```bash
-git submodule update --init --recursive      # o: just fetch
-git config core.hooksPath .githooks          # activa los hooks locales
+git submodule update --init --recursive      # or: just fetch
+git config core.hooksPath .githooks          # enable the local hooks
 ```
 
-`core.hooksPath` es configuración **local** (no se commitea). Cada clon nuevo
-debe ejecutarlo una vez.
+`core.hooksPath` is local configuration and is not committed. Every new clone
+must run it once.
 
-### 2.2 Si se creara desde cero (referencia)
+### 2.2 If the repository were created from scratch (reference)
 
 ```bash
 git init -b main
-# .gitignore completo antes del primer add
+# complete .gitignore before the first add
 git add .
-git commit -m "chore: estructura inicial del proyecto, AGENTS.md y WORKFLOW.md"
+git commit -m "chore: initial project structure, AGENTS.md and WORKSPACE.md"
 ```
 
-El usuario crea el repositorio en GitHub y lo vincula:
+The user creates the GitHub repository and links it:
 
 ```bash
-git remote add origin <URL-del-repo>
+git remote add origin <repository-url>
 git push -u origin main
 ```
 
-> **El agente no hace `push` ni configura el remoto.** Solo avisa cuando hay
-> commits listos para subir. El `push` lo decide y ejecuta el usuario.
+> **The agent never pushes and never configures the remote.** It only reports
+> that commits are ready. The user decides and runs the push.
 
 ### 2.3 Assets
 
@@ -108,11 +105,11 @@ git push -u origin main
 # WSL
 export HL_ASSETS_DIR=/mnt/c/Users/Ander/Documents/GIT/goldrust/assets
 
-# PowerShell
-$env:HL_ASSETS_DIR = 'C:\Users\Ander\Documents\GIT\goldrust\assets'
+# Git Bash on Windows
+export HL_ASSETS_DIR="C:/Users/Ander/Documents/GIT/goldrust/assets"
 ```
 
-O bien `config.local.toml` (ya existe, ignorado). Verificar:
+Or use `config.local.toml` (already present, ignored). Verify:
 
 ```bash
 bash scripts/check-env.sh
@@ -121,43 +118,43 @@ git check-ignore -v assets/valve config.local.toml
 
 ---
 
-## 3. Ramas y commits
+## 3. Branches and commits
 
-### 3.1 Ramas
+### 3.1 Branches
 
-| Prefijo | Uso | Ejemplo |
+| Prefix | Use | Example |
 |---|---|---|
-| `feat/` | nueva funcionalidad o módulo | `feat/hl-formats-wad3` |
-| `fix/` | corrección de bug | `fix/hl-physics-overflow` |
-| `test/` | solo tests/paridad | `test/parity-bhop` |
-| `docs/` | documentación | `docs/adr-render` |
-| `wip/` | experimento que puede romperse | `wip/ffi-experimento` |
-| `rescate/` | rama de seguridad antes de algo destructivo | `rescate/20261209-1830` |
+| `feat/` | new feature or module | `feat/hl-formats-mdl` |
+| `fix/` | bug fix | `fix/hl-physics-overflow` |
+| `test/` | tests or parity only | `test/parity-bhop` |
+| `docs/` | documentation | `docs/adr-render` |
+| `wip/` | experiment that may break | `wip/ffi-experiment` |
+| `rescue/` | safety branch before a destructive action | `rescue/20261209-1830` |
 
-`main` debe estar siempre en verde. El trabajo arriesgado va en `wip/...`.
+`main` must always be green. Risky work goes on `wip/...`.
 
-### 3.2 Política de commits
+### 3.2 Commit policy
 
-- **Pequeños y atómicos**: un cambio lógico por commit.
-- En cada commit el árbol compila y los tests pasan.
-- Formato **Conventional Commits en español**: `tipo(ámbito): resumen`.
+- **Small and atomic**: one logical change per commit.
+- The tree compiles and the tests pass in every commit.
+- Format: **Conventional Commits**. Messages are written in English from now
+  on; older history is in Spanish and is left unchanged.
 
 ```text
-feat(hl-formats): parser WAD3 con tests
-fix(hl-physics): evita overflow en PM_CheckVelocity
-test(parity): escenario bhop encadenado
-perf(hl-render): evita copia por frame sin cambiar la salida
-refactor(hl-engine): separa VFS de la consola
-docs(adr): decisión de render con glow
-chore(workspace): añade crate hl-net vacío
+feat(hl-formats): add MDL studio v10 header parser
+fix(hl-physics): avoid overflow in check_velocity
+test(parity): chained bunny-hop scenario
+perf(hl-render): remove per-frame copy without changing output
+refactor(hl-engine): separate VFS from the console
+docs(adr): choose glow for the renderer
+chore(workspace): add empty hl-net crate
 ```
 
-Cuerpo opcional con motivo y evidencia (tests/trazas). **Nunca** incluir
-pseudocódigo del decompilador ni assets.
+The body is optional and states the reason and the evidence (tests, traces).
+**Never** include decompiler pseudocode or assets.
 
-Antes de algo arriesgado: **commit primero**. Para experimentos: rama `wip/`.
-
-Cada commit que cambie comportamiento incluye o actualiza su test de paridad.
+Before a risky step, **commit first**. For experiments, use a `wip/` branch.
+Every commit that changes behaviour includes or updates its parity test.
 
 ### 3.3 Hooks
 
@@ -166,136 +163,127 @@ git config core.hooksPath .githooks
 ```
 
 - `.githooks/pre-commit`:
-  - rechaza archivos ignorados que se hayan colado (`git add -f` de assets,
-    binarios, `config.local.toml`, etc.);
-  - si hay `.rs` en el commit: `cargo fmt --all -- --check` y
+  - rejects ignored files that were forced into the index (assets, binaries,
+    `config.local.toml`);
+  - if a `.rs` file is staged, runs `cargo fmt --all -- --check` and
     `cargo clippy --workspace --all-targets -- -D warnings`.
 - `.githooks/pre-push`:
-  - `cargo fmt --check`, `clippy`, tests (`nextest` si existe, si no `cargo test`);
-  - ejecuta paridad si `parity/escenarios/` tiene contenido.
+  - runs `cargo fmt --check`, clippy and the tests (`nextest` when installed);
+  - runs the parity suite when `parity/escenarios/` has content.
 
-Los hooks son una red de seguridad para el usuario; no sustituyen a `just check`.
+The hooks are a safety net. They do not replace `just check`.
 
 ---
 
-## 4. Checkpoints y retrocesos
+## 4. Checkpoints and rollback
 
-Un **checkpoint** es un tag anotado sobre un estado estable y verificado. Sirve
-para volver a un punto bueno sin reescribir la historia.
+A **checkpoint** is an annotated tag on a stable, verified state. It lets you
+return to a good point without rewriting history.
 
-### 4.1 Crear y listar
+### 4.1 Create and list
 
 ```bash
-# Crear un checkpoint (hito estable verificado)
-git tag -a checkpoint/fase1-base-compila -m "Base C compila y arranca HL"
-# o con el helper del proyecto:
-just checkpoint fase1-base-compila
+git tag -a checkpoint/phase1-base-builds -m "C base builds and starts Half-Life"
+# or with the project helper:
+just checkpoint phase1-base-builds
 
-# Ver checkpoints
 git tag -l "checkpoint/*"
-git show --stat checkpoint/fase1-base-compila
+git show --stat checkpoint/phase1-base-builds
 ```
 
-### 4.2 Inspeccionar cambios
+### 4.2 Inspect changes
 
 ```bash
-# Qué cambió y cuándo en un archivo
 git log --oneline --follow -- crates/hl-physics/src/lib.rs
 git diff checkpoint/h0-estructura-inicial -- crates/hl-physics/src/lib.rs
 ```
 
-### 4.3 Restaurar solo unos archivos
+Existing tags keep their original names. Do not rename them.
+
+### 4.3 Restore a few files only
 
 ```bash
-# Restaurar SOLO archivos rotos a un estado bueno (sin tocar el resto)
 git restore --source=checkpoint/h0-estructura-inicial -- \
   crates/hl-physics/src/lib.rs crates/hl-physics/src/collision.rs
 
-# Desde un commit concreto
-git restore --source=<hash> -- ruta/al/archivo.rs
+git restore --source=<hash> -- path/to/file.rs
 ```
 
-### 4.4 Deshacer commits
+### 4.4 Undo commits
 
 ```bash
-# Deshacer un commit ya hecho sin reescribir la historia
-git revert <hash>
-
-# Guardar trabajo a medias sin commit
-git stash push -m "descripcion" -- ruta/al/archivo.rs
+git revert <hash>                     # keeps history
+git stash push -m "description" -- path/to/file.rs
 git stash list
 git stash pop
 ```
 
-### 4.5 Volver todo el proyecto a un checkpoint (destructivo)
+### 4.5 Return the whole project to a checkpoint (destructive)
 
-Solo con **confirmación explícita del usuario**:
+Only with **explicit user confirmation**:
 
 ```bash
-# 1. Rama de seguridad con el estado actual
-git switch -c "rescate/$(date +%Y%m%d-%H%M)"
-
-# 2. Volver a main y moverlo al checkpoint
+git switch -c "rescue/$(date +%Y%m%d-%H%M)"
 git switch main
-git reset --hard checkpoint/NOMBRE      # DESTRUCTIVO
+git reset --hard checkpoint/NAME      # DESTRUCTIVE
 ```
 
-Reglas:
+Rules:
 
-- `git reset --hard`, `git clean -fd`, borrar ramas/tags y `git push --force`
-  requieren **confirmación explícita**.
-- Preferir `revert` y `restore` frente a reescribir la historia.
-- Antes de cualquier operación destructiva, crear rama o tag de rescate.
-- El agente nunca hace `push`.
+- `git reset --hard`, `git clean -fd`, deleting branches or tags and
+  `git push --force` need explicit confirmation.
+- Prefer `revert` and `restore` to rewriting history.
+- Create a rescue branch or tag before any destructive operation.
+- The agent never pushes.
 
-### 4.6 Encontrar el commit que rompió algo
+### 4.6 Find the commit that broke something
 
 ```bash
 git bisect start
 git bisect bad
 git bisect good checkpoint/h0-estructura-inicial
-# Automatizar con la suite de tests:
 git bisect run cargo test --workspace
 git bisect reset
 ```
 
 ---
 
-## 5. Puertas de calidad
+## 5. Quality gates
 
-### 5.1 Comprobaciones por tipo de cambio
+### 5.1 Checks by change type
 
-| Tipo de cambio | Obligatorio | Recomendado |
+| Change type | Required | Recommended |
 |---|---|---|
-| Cualquiera | `just fmt-check`, `just lint` | — |
-| Lógica Rust | `just test` | `cargo llvm-cov` |
-| Parsers/formatos | `just test` + `cargo fuzz run <objetivo> -- -max_total_time=300` | corpus en `fuzz/corpus/` |
-| `unsafe` | `just test` + `cargo +nightly miri test` | revisión manual con `// SAFETY:` |
-| Dependencias | `just deny` | `cargo udeps` |
-| Comportamiento/motor | `just parity` | `just bench` sin regresión |
-| Rendimiento | `just bench` + `cargo flamegraph` | comparar antes/después |
-| Release/checkpoint | `just check` completo | prueba jugable manual |
+| Any change | `just fmt-check`, `just lint` | — |
+| Rust logic | `just test` | `cargo llvm-cov` |
+| Parsers and formats | `just test` + `cargo fuzz run <target> -- -max_total_time=300` | corpus in `fuzz/corpus/` |
+| `unsafe` | `just test` + `cargo +nightly miri test` | manual `// SAFETY:` review |
+| Dependencies | `just deny` | `cargo udeps` |
+| Engine or game behaviour | `just parity` | `just bench` with no regression |
+| Performance | `just bench` + `cargo flamegraph` | compare before and after |
+| Release or checkpoint | full `just check` | manual play test |
 
-### 5.2 Criterio de aceptación
+### 5.2 Acceptance criteria
 
-- **Paridad**: sin divergencias fuera de la tolerancia declarada por campo. Un
-  cambio que mejora el rendimiento pero altera la salida se rechaza.
-- **Tests**: todos en verde; ningún test desactivado u oculto.
-- **Lint**: `-D warnings`, sin excepciones nuevas sin justificar.
-- **Dependencias**: sin advisories sin triar, sin licencias incompatibles.
-- **Juego**: la base de referencia sigue arrancando y jugando el mapa de prueba.
+- **Parity**: no divergence outside the tolerance declared per field. A change
+  that improves speed but changes output is rejected.
+- **Tests**: all green; no test disabled or hidden.
+- **Lint**: `-D warnings`, with no unjustified exception.
+- **Dependencies**: no untriaged advisory, no incompatible licence.
+- **Game**: the reference build still starts and plays the test map.
 
-### 5.3 Estado de las herramientas en H0
+### 5.3 Tool state on this tree
 
-`just check` **falla a propósito** hasta que exista la suite de paridad:
+`just check` **fails on purpose** at the parity step:
 
-- `cargo-nextest`, `cargo-deny` y `cargo-audit`: **instalados y en verde** en H0;
-- `parity/run_parity.sh` real: pendiente (H2/H3), hace fallar `just check`;
-- `cargo-criterion` (`just bench`): pendiente, no forma parte de `just check`.
+- `cargo-nextest`, `cargo-deny` and `cargo-audit` are installed and green;
+- `parity/run_parity.sh` is a deliberate failure until H2/H3;
+- `cargo-criterion` (`just bench`) is not installed and is not part of
+  `just check`.
 
-No se considera "arreglado" saltarse la puerta: se implementa lo que falta.
+Do not "fix" the gate by skipping it. Implement what is missing.
 
-### 5.4 Comandos sueltos útiles
+### 5.4 Useful individual commands
 
 ```bash
 just fmt
@@ -304,7 +292,7 @@ just test
 just deny
 just parity
 just bench
-cargo fuzz run <objetivo> -- -max_total_time=300
+cargo fuzz run <target> -- -max_total_time=300
 cargo +nightly miri test
 cargo llvm-cov --workspace
 cargo flamegraph --bin hl-bin
@@ -312,143 +300,154 @@ cargo flamegraph --bin hl-bin
 
 ---
 
-## 6. Hitos de la hoja de ruta
+## 6. Roadmap milestones
 
-Criterio de "hecho": verificable con comandos o evidencia, no una impresión.
+"Done" means verifiable by command or evidence, not an impression. The
+technical dependencies behind these milestones are in
+[`WORKSPACE.md`](WORKSPACE.md) §13.
 
-- [x] **H0. Estructura y gobierno.**
-  `AGENTS.md`, `WORKFLOW.md`, `justfile`, `.gitignore`, hooks,
-  `scripts/check-env.sh`, workspace de 9 crates que compila
-  (`cargo check --workspace`), entorno comprobado y tag
+- [x] **H0. Structure and governance.**
+  `AGENTS.md`, `WORKSPACE.md`, `WORKFLOW.md`, `justfile`, `.gitignore`, hooks,
+  `scripts/check-env.sh`, a 9-crate workspace that compiles, and the tag
   `checkpoint/h0-estructura-inicial`.
 
-- [x] **H1. Base de referencia C/C++.**
-  Xash3D FWGS + hlsdk-portable compilan y se juega `c1a0` con los assets del
-  usuario. *Hecho en Linux x86_64; el build MSVC x86 de paridad queda para H2.*
-  Evidencia: `docs/fase1.md`.
+- [x] **H1. Playable C/C++ reference base.**
+  Xash3D FWGS + hlsdk-portable build and play `c1a0` with the user's assets.
+  *Done on Linux x86_64; the MSVC x86 parity build remains for H2.*
+  Evidence: [`docs/fase1.md`](docs/fase1.md).
 
-- [ ] **H2. Línea base del original.**
-  Formato de trazas documentado (`traces/FORMAT.md`), escenarios deterministas
-  (`parity/escenarios/`) y trazas capturadas del Half-Life original de Steam y
-  del build MSVC x86.
+- [ ] **H2. Oracle baseline.**
+  Trace format in `traces/FORMAT.md`, deterministic scenarios in
+  `parity/escenarios/`, traces captured from the Steam original and from the
+  MSVC x86 build.
 
-- [ ] **H3. Diferencias medidas y catalogadas.**
-  Cada divergencia clasificada como bug / mecánica / desconocido, con tolerancia
-  justificada; las diferencias no intencionadas se ajustan hacia el original.
+- [ ] **H3. Measured and catalogued differences.**
+  Every divergence classified as bug, mechanic or unknown, with a justified
+  tolerance. Unintended differences are corrected towards the original.
 
-- [ ] **H4. `hl-formats` en Rust.**
-  BSP v30, WAD3, MDL, SPR, PAK y WAV cargan todos los archivos del juego sin
-  errores, con tests y fuzzing.
+- [ ] **H4. `hl-formats` in Rust.**
+  BSP v30, WAD3, MDL, SPR, PAK and WAV load every game file without error,
+  with unit tests and fuzzing.
 
-- [ ] **H5. `hl-math` + `hl-physics` en Rust.**
-  `pm_shared` y colisiones por hulls con paridad exacta o tolerancia justificada
-  en **todos** los escenarios de movimiento (incluidos bhop, ladders y duck).
+- [ ] **H5. `hl-math` + `hl-physics` in Rust.**
+  `pm_shared` and hull collision with exact parity, or a justified tolerance,
+  in every movement scenario (including bhop, ladders and duck).
 
-- [ ] **H6. `hl-engine` en Rust.**
-  Bucle de simulación, VFS, consola/cvars, entrada y sonido funcionando con la
-  lógica de juego todavía en C vía FFI.
+- [ ] **H6. `hl-engine` in Rust.**
+  Simulation loop, VFS, console/cvars, input and sound, with game logic still
+  in C through FFI.
 
-- [ ] **H7. `hl-game` en Rust.**
-  Entidades, armas, NPC, triggers y guardado/carga con paridad verificada.
+- [ ] **H7. `hl-game` in Rust.**
+  Entities, weapons, NPCs, triggers and save/load with verified parity.
 
-- [ ] **H8. `hl-render` en Rust.**
-  Aspecto del original: paleta, lightmaps, filtrado, mezcla, sprites y modelos.
+- [ ] **H8. `hl-render` in Rust.**
+  Original look: palette, lightmaps, filtering, blending, sprites and models.
 
-- [ ] **H9. Binario único 100 % Rust.**
-  `hl-bin` enlaza todo estáticamente, sin FFI ni DLL de juego externas, arranque
-  directo, sin intros ni Steam. Primera partida completa hasta el final sin
-  crashes.
+- [ ] **H9. Single 100 % Rust binary.**
+  `hl-bin` links everything statically, with no FFI and no external game DLL,
+  starts directly, and plays the campaign without crashes.
 
-- [ ] **H10. Bugs no mecánicos y rendimiento.**
-  Correcciones de crashes/UB/desbordamientos/carreras/seguridad con tests de
-  regresión; optimizaciones medidas sin cambio de salida.
+- [ ] **H10. Non-mechanic bugs and performance.**
+  Fixes for crashes, UB, overflow, races and security with regression tests;
+  measured optimisations with no output change.
 
-- [ ] **H11. Multijugador (futuro, opcional).**
-  Solo si single-player está verificado. Fuera del alcance de la primera versión.
+- [ ] **H11. Multiplayer (optional, future).**
+  Only after single-player is verified. Out of scope for the first release.
 
 ---
 
-## 7. Cierre de sesión
+## 7. Closing a session
 
-Al terminar cada sesión:
+1. **Leave the tree clean**: commit, or a `wip/<topic>` branch with the
+   unfinished work.
+2. **Run** `just check` if the state allows it; otherwise run the available
+   gates and record the missing ones.
+3. **Update** `docs/progreso.md`:
+   - module worked on and state;
+   - parity percentage or scenarios;
+   - technical debt and warnings;
+   - next step.
+4. **Update** `docs/decisiones.md` for any decision, and `WORKSPACE.md` §1,
+   §6, §9 or §10 when the state changed.
+5. **Deliver a short report**:
+   - what was done, with evidence;
+   - state (green/red/yellow);
+   - what failed or could not be verified;
+   - what comes next;
+   - which decision the user must make;
+   - whether local commits are ready to push (never push).
 
-1. **Dejar el árbol limpio**: commit, o rama `wip/<tema>` con el trabajo a medias.
-2. **Ejecutar** `just check` si el estado lo permite; si no, ejecutar las puertas
-   disponibles y anotar las que faltan.
-3. **Actualizar** `docs/progreso.md`:
-   - módulo trabajado y estado;
-   - % o escenarios de paridad;
-   - deuda técnica y avisos;
-   - próximo paso.
-4. **Actualizar** `docs/decisiones.md` si se tomó alguna decisión.
-5. **Entregar informe corto**:
-   - qué se hizo (con evidencia);
-   - estado (verde/rojo/amarillo);
-   - qué falla o no se pudo verificar;
-   - qué sigue;
-   - qué decisión necesita el usuario;
-   - si hay commits listos para subir (sin push).
-
-### 7.1 Plantilla de informe
+### 7.1 Report template
 
 ```markdown
-## Sesión 2026-12-09
+## Session 2026-12-09
 
-**Hecho:** ...
-**Estado:** verde / rojo / amarillo
-**Evidencia:** `cargo check --workspace` OK; `just env` OK; ...
-**Falla / sin verificar:** ...
-**Siguiente:** ...
-**Decisión necesaria:** ...
-**Commits listos para subir:** sí/no (el usuario hace push)
+**Done:** ...
+**State:** green / red / yellow
+**Evidence:** `cargo check --workspace` OK; `just env` OK; ...
+**Failed / not verified:** ...
+**Next:** ...
+**Decision needed:** ...
+**Commits ready to push:** yes/no (the user pushes)
 ```
 
 ---
 
-## 8. Referencia rápida
+## 8. Quick reference
 
 ```bash
-# Entorno
+# Environment
 just env
 just fetch
 
-# Desarrollo
+# Development
 just fmt
 just lint
 just test
 just build
 just run
 
-# Puerta completa
+# Full gate
 just check
 
 # Checkpoint
-just checkpoint h1-base-jugable
+just checkpoint h1-playable-base
 
-# Estado
+# State
 git status
 git log --oneline --graph --decorate -10
 git tag -l "checkpoint/*"
 ```
 
-### 8.1 Problemas frecuentes
+### 8.1 Common problems
 
-| Síntoma | Causa probable | Solución |
+| Symptom | Likely cause | Fix |
 |---|---|---|
-| `just test` → "no such subcommand" | falta `cargo-nextest` | `cargo install cargo-nextest --locked` |
-| `just deny` falla al leer `deny.toml` | esquema de `cargo-deny` cambió | revisar config y actualizar (marcar `VERIFICAR`) |
-| `bash: script.sh: No such file` en Windows | bash de WSL no resuelve ruta | ejecutar desde WSL o usar ruta `/mnt/c/...` |
-| assets no encontrados | `HL_ASSETS_DIR` mal o sin `config.local.toml` | `just env` y revisar la ruta |
-| clippy falla por warnings existentes | deuda previa | arreglar o justificar; no silenciar |
-| `cargo check` recompila todo | toolchain o target cambiado | normal tras `rustup update` |
+| `just test` → "no such subcommand" | `cargo-nextest` missing | `cargo install cargo-nextest --locked` |
+| `just deny` fails reading `deny.toml` | `cargo-deny` schema changed | review the config and update it; mark `VERIFY` |
+| `bash: script.sh: No such file` on Windows | WSL bash cannot resolve the path | run from WSL or use `/mnt/c/...` |
+| assets not found | wrong `HL_ASSETS_DIR` or no `config.local.toml` | `just env` and check the path |
+| clippy fails on existing warnings | previous debt | fix or justify; never silence |
+| `cargo check` rebuilds everything | toolchain or target changed | expected after `rustup update` |
+| `just parity` exits 1 | harness not implemented | expected until H2/H3 |
+
+### 8.2 Windows shell notes
+
+- `just` uses `cmd.exe` on Windows and calls the `.sh` scripts through
+  `bash` (Git Bash or WSL). Keep the scripts POSIX-compatible.
+- In Git Bash, `C:\Users\me` must be written `C:/Users/me`; a backslash is an
+  escape.
+- Git Bash converts arguments that start with `/` into Windows paths. Use
+  `MSYS2_ARG_CONV_EXCL='*'` for native tools with slash switches.
 
 ---
 
-## 9. Enlaces internos
+## 9. Internal links
 
-- Reglas y comportamiento: [`AGENTS.md`](AGENTS.md)
-- Decisiones: [`docs/decisiones.md`](docs/decisiones.md)
-- Estado: [`docs/progreso.md`](docs/progreso.md)
-- Fase 1: [`docs/fase1.md`](docs/fase1.md)
-- Licencias: [`LICENSES.md`](LICENSES.md)
-- Vendor fijado: [`docs/vendor-pins.md`](docs/vendor-pins.md)
+- Rules: [`AGENTS.md`](AGENTS.md)
+- Technical context and state: [`WORKSPACE.md`](WORKSPACE.md)
+- Decisions: [`docs/decisiones.md`](docs/decisiones.md)
+- Progress: [`docs/progreso.md`](docs/progreso.md)
+- Phase 1: [`docs/fase1.md`](docs/fase1.md)
+- Licences: [`LICENSES.md`](LICENSES.md)
+- Vendor pins: [`docs/vendor-pins.md`](docs/vendor-pins.md)

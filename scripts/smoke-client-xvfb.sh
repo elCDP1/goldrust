@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Prueba E2E del cliente en Xvfb (headless) usando comandos de consola.
-# Verifica: carga de mapa, guardar, cargar, movimiento (+forward), disparo (+attack).
-# Salidas en analysis/smoke-client/ (ignorado por git).
+# End-to-end client test under Xvfb (headless) using console commands.
+# Checks: map load, save, load, movement (+forward) and shooting (+attack).
+# Output goes to analysis/smoke-client/ (ignored by Git).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,17 +41,17 @@ refocus() {
 }
 send() { refocus; xdotool type --delay 25 "$1" 2>/dev/null; xdotool key Return 2>/dev/null; sleep "${2:-1}"; }
 
-echo "esperando carga de $MAP..."
+echo "waiting for $MAP to load..."
 for _ in $(seq 1 120); do
   grep -q "level loaded" "$OUT/client.log" && break
-  kill -0 "$GAME_PID" 2>/dev/null || { echo "el cliente termino"; break; }
+  kill -0 "$GAME_PID" 2>/dev/null || { echo "client exited"; break; }
   sleep 1
 done
 sleep 4
 refocus
 import -window root "$OUT/01-map-loaded.png" 2>/dev/null
 
-echo "== consola: showpos + save =="
+echo "== console: showpos + save =="
 refocus; xdotool key --clearmodifiers grave 2>/dev/null; sleep 1
 send "cl_showpos 1" 1
 send "save autotest" 6
@@ -59,7 +59,7 @@ send "save autotest" 6
 echo "== load =="
 send "load autotest" 15
 
-echo "== movimiento y disparo =="
+echo "== movement and shooting =="
 send "+forward" 2
 send "-forward" 1
 send "+attack" 1
@@ -67,17 +67,17 @@ send "-attack" 1
 send "save autotest2" 6
 import -window root "$OUT/02-console.png" 2>/dev/null
 
-echo "== cerrar consola y capturar =="
+echo "== close console and capture =="
 refocus; xdotool key --clearmodifiers grave 2>/dev/null; sleep 2
 import -window root "$OUT/03-after-move.png" 2>/dev/null
 
-echo "== salir =="
+echo "== exit =="
 refocus; xdotool key --clearmodifiers grave 2>/dev/null; sleep 1
 send "quit" 5
 sleep 2
 kill -0 "$GAME_PID" 2>/dev/null && kill "$GAME_PID" 2>/dev/null
 wait "$GAME_PID" 2>/dev/null
 
-echo "== hechos =="
+echo "== done =="
 grep -aE "^\[.*\] >(save|load|\+forward|\+attack|quit)|Saving game|Loading game from save/autotest|Unknown command" "$OUT/client.log" | sed 's/\x1b\[[0-9;]*m//g' | tail -25
-echo "capturas:"; ls -1 "$OUT"/*.png 2>/dev/null
+echo "captures:"; ls -1 "$OUT"/*.png 2>/dev/null

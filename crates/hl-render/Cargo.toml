@@ -1,6 +1,6 @@
 [package]
 name = "hl-render"
-description = "Renderizado fiel al original, sin mejoras visuales."
+description = "Renderer faithful to the original, with no visual improvements."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

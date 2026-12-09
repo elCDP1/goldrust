@@ -1,221 +1,233 @@
-# Registro de decisiones (ADR)
+# Decision records (ADR)
 
-Formato: cada decisión con contexto, decisión, alternativas y consecuencias.
-Las decisiones con implicaciones legales se marcan `PENDIENTE DE REVISIÓN HUMANA`.
-
----
-
-## ADR-001 — Plataforma: Windows 11 + WSL2 (Arch) + MSVC x86
-
-**Fecha:** 2026-12-09
-**Estado:** aceptada
-
-**Contexto.** El prompt asume Ubuntu 22.04+. El equipo real es Windows 11 Pro x64
-(16 hilos, 7.6 GB en WSL, 48.5 GB libres en `C:`), con WSL2 y una única distro
-instalada: **Arch Linux** (no Ubuntu), MSVC Build Tools 2022 en `C:\BuildTools`,
-Rust 1.98/1.99, Node 24/26, CMake, GCC 16, clang, Java 21 en WSL.
-
-**Decisión.**
-- El **repositorio** vive en Windows: `C:\Users\Ander\Documents\GIT\goldrust`
-  (accesible desde WSL como `/mnt/c/Users/Ander/Documents/GIT/goldrust`). Así el
-  usuario puede usar su Git GUI y las herramientas de Windows.
-- El **build Linux** (motor + game DLL, fuzzing, sanitizers, `nextest`, `valgrind`)
-  se hace dentro de WSL2 Arch.
-- El **build Windows x86 con MSVC** se hará como contrapartida de paridad frente a
-  `hl.exe` original (misma ABI/compilador que el oráculo).
-- Los **assets** se leen/copian desde la instalación de Steam del usuario, nunca
-  desde internet.
-
-**Alternativas descartadas.**
-- Instalar Ubuntu en WSL: más fiel al prompt, pero añade ~2–3 GB y otro entorno;
-  Arch ya trae toolchain moderna. Se puede añadir después si el multilib de Arch
-  resulta problemático.
-- Build nativo solo Windows: pierde `valgrind`, sanitizers y `cargo nextest`/fuzz
-  cómodos.
-
-**Consecuencias.**
-- Hay que habilitar `[multilib]` en Arch para objetivos i686 (32 bits).
-- El I/O sobre `/mnt/c` es más lento que en el FS nativo de Linux; aceptable para
-  este tamaño de proyecto.
-- Dos cadenas de compilación ⇒ documentar diferencias de FP (x87 vs SSE) en Fase 3.
+Format: each decision states context, decision, alternatives and
+consequences. Decisions with legal implications are marked
+`PENDING HUMAN REVIEW`.
 
 ---
 
-## ADR-002 — `vendor/` como submódulos git con `ignore = all`
+## ADR-001 — Platform: Windows 11 + WSL2 (Arch) + MSVC x86
 
-**Fecha:** 2026-12-09
-**Estado:** aceptada
+**Date:** 2026-12-09
+**State:** accepted
 
-**Contexto.** Necesitamos xash3d-fwgs, hlsdk-portable, halflife y ReHLDS fijados a
-commits concretos, sin ensuciar el repo con su código ni con sus artefactos de build.
+**Context.** The original project prompt assumes Ubuntu 22.04+. The real
+machine is Windows 11 Pro x64 (16 threads, 7.6 GB in WSL, 48.5 GB free on
+`C:`), with WSL2 and one installed distribution: **Arch Linux**, not Ubuntu.
+MSVC Build Tools 2022 is in `C:\BuildTools`; Rust 1.98/1.99, Node 24/26,
+CMake, GCC 16, clang and Java 21 are available in WSL.
 
-**Decisión.** Los cuatro repos entran como **submódulos** en `vendor/`, con
-`ignore = all` en `.gitmodules` (no vemos dirty/untracked dentro). Nuestros cambios
-van a `patches/`, nunca dentro del submódulo.
+**Decision.**
 
-**Alternativas.** Clones ignorados + lockfile (`bootstrap.sh`): también válido, pero
-los submódulos fijan el commit de forma nativa y `git submodule update --init
---recursive` es el comando estándar.
+- The **repository** lives on Windows: `C:\Users\Ander\Documents\GIT\goldrust`
+  (WSL path `/mnt/c/Users/Ander/Documents/GIT/goldrust`). The user can then use
+  Windows Git tools and GUI clients.
+- The **Linux build** (engine + game DLL, fuzzing, sanitizers, `nextest`,
+  `valgrind`) runs inside WSL2 Arch.
+- The **Windows x86 MSVC build** is the parity counterpart to the original
+  `hl.exe` (same ABI and compiler family as the oracle).
+- **Assets** are read or copied from the user's Steam installation, never from
+  the internet.
 
-**Consecuencias.** Clonar requiere red y `--recursive`; se documenta en README.
+**Rejected alternatives.**
 
----
+- Install Ubuntu in WSL: closer to the prompt, but adds 2–3 GB and another
+  environment; Arch already provides a modern toolchain. It can be added later
+  if Arch multilib becomes a problem.
+- Native Windows build only: loses `valgrind`, sanitizers and convenient
+  `cargo nextest`/fuzz support.
 
-## ADR-003 — Assets: copia local, no enlace a Steam
+**Consequences.**
 
-**Fecha:** 2026-12-09
-**Estado:** aceptada
-
-**Contexto.** El motor necesita escribir en el gamedir (configs, saves) y queremos
-sustituir `dlls/hl.so` por nuestra compilación. Escribir en la instalación de Steam
-del usuario es inaceptable.
-
-**Decisión.** Copiar `valve/` (≈538 MB) a `assets/valve/` con `robocopy`, y trabajar
-sobre la copia. `assets/` está en `.gitignore`. Se genera
-`docs/assets-manifest.txt` con tamaños + hashes (solo hashes).
-
-**Alternativas.** Junction/symlink a Steam (ahorra 538 MB pero arriesga modificar la
-instalación y rompe la reproducibilidad); overlay de solo lectura (complejo).
-
-**Consecuencias.** 538 MB extra en disco; a cambio, Steam queda intacto y podemos
-iterar sobre `assets/` sin miedo.
-
----
-
-## ADR-004 — Orden de build: primero x86_64 jugable, luego i686 para paridad
-
-**Fecha:** 2026-12-09
-**Estado:** aceptada
-
-**Contexto.** El oráculo (`hl.exe`) es un binario x86 de 32 bits compilado con MSVC.
-La paridad bit a bit depende de la precisión FP (x87 vs SSE) y del redondeo.
-
-**Decisión.** Fase 1 valida la base con **x86_64** (camino más corto y estable:
-SDL2/freetype/opus nativos, sin multilib). En cuanto funcione, se añade el build
-**MSVC x86** para comparar de verdad contra el original. La suite de paridad se
-corre sobre MSVC x86, no sobre x86_64.
-
-**Hallazgo (2026-12-09).** El i686 Linux es inviable en Arch tal cual: `multilib`
-no empaqueta `lib32-sdl2` ni `lib32-mpg123`. Opciones: compilar SDL2 de 32 bits a
-mano, añadir una distro Ubuntu/Debian en WSL, o usar MSVC x86. Se elige MSVC x86
-(ADR-007) por ser además el compilador del oráculo.
-
-**Consecuencias.** Dos configuraciones que mantener (Linux x86_64 para iterar y
-herramientas; Windows x86 para paridad). Los scripts se parametrizan.
+- `[multilib]` must be enabled in Arch for 32-bit targets.
+- I/O through `/mnt/c` is slower than a native Linux filesystem; acceptable at
+  this project size.
+- Two compilers means that floating-point differences (x87 versus SSE) must be
+  documented in Phase 3.
 
 ---
 
-## ADR-005 — Ubicación del proyecto: raíz del repo = raíz del proyecto
+## ADR-002 — `vendor/` as Git submodules with `ignore = all`
 
-**Fecha:** 2026-12-09
-**Estado:** aceptada
+**Date:** 2026-12-09
+**State:** accepted
 
-**Contexto.** El prompt propone `~/hl-rust/` con subcarpetas. El usuario ya tiene un
-repo git en `goldrust`.
+**Context.** xash3d-fwgs, hlsdk-portable, halflife and ReHLDS must be pinned to
+exact commits without polluting the repository with their code or build
+artefacts.
 
-**Decisión.** Usar la raíz del repo como `hl-rust/`: `vendor/`, `assets/`,
+**Decision.** The four repositories are **submodules** in `vendor/`, with
+`ignore = all` in `.gitmodules` so their dirty or untracked files are not
+reported. Our changes go to `patches/`, never inside a submodule.
+
+**Alternatives.** Ignored clones plus a lockfile (`bootstrap.sh`) also work,
+but submodules pin the commit natively and
+`git submodule update --init --recursive` is the standard command.
+
+**Consequences.** Cloning needs network access and `--recursive`; this is
+documented in the README.
+
+---
+
+## ADR-003 — Assets: local copy, not a link to Steam
+
+**Date:** 2026-12-09
+**State:** accepted
+
+**Context.** The engine must write to the game directory (configs, saves), and
+we want to replace `dlls/hl.so` with our build. Writing into the user's Steam
+installation is unacceptable.
+
+**Decision.** Copy `valve/` (about 538 MB) to `assets/valve/` with `robocopy`
+and work on the copy. `assets/` is in `.gitignore`. A manifest with sizes and
+hashes is generated in `docs/assets-manifest.txt` (hashes only).
+
+**Alternatives.** A junction or symlink to Steam saves 538 MB but risks
+modifying the installation and breaks reproducibility. A read-only overlay is
+more complex.
+
+**Consequences.** 538 MB extra on disk; in exchange, Steam stays untouched and
+we can iterate on `assets/` safely.
+
+---
+
+## ADR-004 — Build order: x86_64 playable first, then i686 for parity
+
+**Date:** 2026-12-09
+**State:** accepted
+
+**Context.** The oracle (`hl.exe`) is a 32-bit x86 binary compiled with MSVC.
+Bit-exact parity depends on floating-point precision (x87 versus SSE) and
+rounding.
+
+**Decision.** Phase 1 validates the base with **x86_64** (the shortest and most
+stable path: native SDL2, freetype and opus, no multilib). Once it works, add
+the **MSVC x86** build to compare against the original. The parity suite runs
+on MSVC x86, not x86_64.
+
+**Finding (2026-12-09).** i686 Linux as-is is not viable on Arch: `multilib`
+does not package `lib32-sdl2` or `lib32-mpg123`. Options: build 32-bit SDL2 by
+hand, add an Ubuntu/Debian WSL distribution, or use MSVC x86. MSVC x86 is
+chosen (ADR-007) because it is also the oracle's compiler.
+
+**Consequences.** Two configurations to maintain (Linux x86_64 for iteration
+and tools; Windows x86 for parity). Scripts must be parameterised.
+
+---
+
+## ADR-005 — Project location: repository root is the project root
+
+**Date:** 2026-12-09
+**State:** accepted
+
+**Context.** The prompt proposes `~/hl-rust/` with subdirectories. The user
+already has a Git repository named `goldrust`.
+
+**Decision.** Use the repository root as `hl-rust/`: `vendor/`, `assets/`,
 `analysis/`, `traces/`, `parity/`, `rust/`, `scripts/`, `patches/`, `docs/`.
-Sin nivel extra de anidamiento.
+No extra nesting level.
 
 ---
 
-## ADR-006 — Trazas: CSV versionable; demos y volcados fuera de git
+## ADR-006 — Traces: versionable CSV; demos and dumps outside Git
 
-**Fecha:** 2026-12-09
-**Estado:** aceptada (formato concreto en Fase 2)
+**Date:** 2026-12-09
+**State:** accepted (concrete format in Phase 2)
 
-**Contexto.** Las demos `.dem` pueden contener datos derivados de assets y son
-pesadas; los CSV de estado por frame son ligeros y auditables.
+**Context.** `.dem` demos can contain asset-derived data and are large. Per-frame
+state CSV files are small and auditable.
 
-**Decisión.** `traces/**/*.csv` y `*.json` se versionan; `traces/demos/` y
-`traces/raw/` quedan ignorados. El formato se especifica en `traces/FORMAT.md`
-(Fase 2).
-
----
-
-## ADR-007 — Build de paridad x86: MSVC x86 en Windows
-
-**Fecha:** 2026-12-09
-**Estado:** aceptada (implementación en Fase 2)
-
-**Contexto.** El oráculo es `hl.exe` (PE x86, MSVC). Arch multilib no permite
-construir Xash3D/hlsdk i686 con SDL2 (faltan `lib32-sdl2`, `lib32-mpg123`).
-
-**Decisión.** El build de paridad será **Xash3D FWGS + hlsdk-portable compilados
-con MSVC x86** (Build Tools 2022, `-A Win32`), ejecutados sobre Windows con los
-assets del usuario. Se conserva el build Linux x86_64 para desarrollo, fuzzing,
-sanitizers y `nextest` (no para paridad numérica).
-
-**Alternativas.** Añadir Ubuntu WSL y usar `libsdl2-dev:i386` (fiel al prompt,
-pero otro entorno y no coincide con el compilador del oráculo); compilar SDL2
-i686 desde fuente (frágil).
-
-**Consecuencias.** Hay que resolver dependencias Windows (SDL2 dev para MSVC,
-posiblemente vía vcpkg o binario oficial de libsdl.org). Se documentará en Fase 2.
+**Decision.** `traces/**/*.csv` and `*.json` are versioned; `traces/demos/` and
+`traces/raw/` are ignored. The format is specified in `traces/FORMAT.md`
+(Phase 2).
 
 ---
 
-## ADR-008 — Configuración limpia para tests deterministas
+## ADR-007 — x86 parity build: MSVC x86 on Windows
 
-**Fecha:** 2026-12-09
-**Estado:** aceptada
+**Date:** 2026-12-09
+**State:** accepted (implementation in Phase 2)
 
-**Contexto.** La copia de `valve/` incluye el `config.cfg` y los `SAVE/` del
-usuario. Esos valores (sensibilidad, binds, cvars gráficas) alteran el cliente y
-no son reproducibles.
+**Context.** The oracle is `hl.exe` (PE x86, MSVC). Arch multilib cannot build
+i686 Xash3D/hlsdk with SDL2 (`lib32-sdl2` and `lib32-mpg123` are missing).
 
-**Decisión.** Para Fase 2/3, los escenarios de paridad usarán un `config.cfg` de
-referencia versionado en `parity/configs/` y arrancarán con `-nowriteconfig`, de
-modo que el estado del usuario no contamine las trazas. Los saves personales no
-se usarán.
+**Decision.** The parity build is **Xash3D FWGS + hlsdk-portable compiled with
+MSVC x86** (Build Tools 2022, `-A Win32`), running on Windows with the user's
+assets. The Linux x86_64 build remains for development, fuzzing, sanitizers
+and `nextest`; it is not used for numeric parity.
 
----
+**Alternatives.** Add Ubuntu WSL and use `libsdl2-dev:i386` (closer to the
+prompt, but another environment and not the oracle compiler); build SDL2 i686
+from source (fragile).
 
-## ADR-009 — Workspace Rust en la raíz (`crates/`), no en `rust/`
-
-**Fecha:** 2026-12-09
-**Estado:** aceptada; sustituye la parte de ADR-005 relativa a `rust/`
-
-**Contexto.** ADR-005 mantuvo la raíz del repo como raíz del proyecto, pero el
-workspace Cargo se había previsto dentro de `rust/`. El prompt de gobierno
-(H0) define la estructura con `Cargo.toml` en la raíz y `crates/hl-*`. Mantener
-`rust/` duplicaría manifiestos y confundiría a los agentes.
-
-**Decisión.** El workspace vive en la raíz:
-
-- `Cargo.toml` (workspace, `resolver = "3"`, edición 2024) en la raíz;
-- crates en `crates/hl-{formats,math,physics,net,game,engine,render,ffi,bin}`;
-- `rust-toolchain.toml`, `deny.toml` y `justfile` en la raíz.
-
-El contenido de `rust/` queda como legado de Fase 1 y no se usa ni se amplía.
-
-**Alternativas.** Mantener `rust/` como workspace y dejar la raíz solo para docs
-(descartada: más profundidad, rutas dobles, choque con `vendor/` y `asssets/`).
-
-**Consecuencias.** Hay que actualizar README y enlaces; `cargo` se ejecuta siempre
-desde la raíz del repo.
+**Consequences.** Windows dependencies must be solved (SDL2 dev for MSVC,
+possibly through vcpkg or the official libsdl.org binary). This will be
+documented in Phase 2.
 
 ---
 
-## ADR-010 — El agente automatiza la captura del oráculo
+## ADR-008 — Clean configuration for deterministic tests
 
-**Fecha:** 2026-12-09
-**Estado:** aceptada
+**Date:** 2026-12-09
+**State:** accepted
 
-**Contexto.** La paridad necesita trazas del Half-Life original de Steam y del
-build MSVC x86. El usuario prefiere no tener que grabar a mano y solo aporta los
-assets comprados.
+**Context.** The `valve/` copy includes the user's `config.cfg` and `SAVE/`
+files. Those values (sensitivity, binds, graphics cvars) change the client and
+are not reproducible.
 
-**Decisión.** El agente se encarga de:
+**Decision.** For Phase 2/3, parity scenarios use a reference `config.cfg`
+versioned in `parity/configs/` and start with `-nowriteconfig`, so user state
+cannot contaminate traces. Personal saves are not used.
 
-- configurar REA/Ghidra y el build MSVC x86 cuando haga falta;
-- automatizar la captura de trazas con escenarios e inputs deterministas;
-- documentar el procedimiento en `traces/FORMAT.md` y `parity/README.md`.
+---
 
-El usuario solo aporta la copia local de los assets (Steam AppID 70) y decide
-sobre las cuestiones que requieren confirmación (licencias, mecánicas,
-operaciones destructivas).
+## ADR-009 — Rust workspace at the root (`crates/`), not in `rust/`
 
-**Consecuencias.** El agente puede instalar herramientas y descargar binarios de
-desarrollo mientras haya espacio en disco, pero no assets de Valve. Toda
-herramienta nueva se documenta en `AGENTS.md` §4 y se audita su licencia.
+**Date:** 2026-12-09
+**State:** accepted; replaces the `rust/` part of ADR-005
+
+**Context.** ADR-005 kept the repository root as the project root, but the
+Cargo workspace had been planned inside `rust/`. The governance prompt defines
+`Cargo.toml` at the root and crates in `crates/hl-*`. Keeping `rust/` would
+duplicate manifests and confuse agents.
+
+**Decision.** The workspace lives at the root:
+
+- `Cargo.toml` (workspace, `resolver = "3"`, edition 2024);
+- crates in `crates/hl-{formats,math,physics,net,game,engine,render,ffi,bin}`;
+- `rust-toolchain.toml`, `deny.toml` and `justfile` at the root.
+
+The content of `rust/` is a Phase 1 legacy directory and is neither used nor
+extended.
+
+**Alternatives.** Keep `rust/` as the workspace and leave only documentation
+at the root (rejected: more depth, duplicate paths, conflicts with `vendor/`
+and `assets/`).
+
+**Consequences.** The README and links had to be updated. `cargo` always runs
+from the repository root.
+
+---
+
+## ADR-010 — The agent captures the oracle traces
+
+**Date:** 2026-12-09
+**State:** accepted
+
+**Context.** Parity needs traces from the Steam original and from the MSVC x86
+build. The user does not want to record them by hand and supplies only the
+purchased assets.
+
+**Decision.** The agent handles:
+
+- REA/Ghidra setup and the MSVC x86 build when needed;
+- automated trace capture with deterministic scenarios and inputs;
+- documentation of the procedure in `traces/FORMAT.md` and `parity/README.md`.
+
+The user supplies only the local asset copy (Steam AppID 70) and decides on
+questions that need confirmation (licences, mechanics, destructive
+operations).
+
+**Consequences.** The agent may install tools and download development
+binaries while disk space allows, but never Valve assets. Every new tool is
+documented in `AGENTS.md` and its licence is audited.

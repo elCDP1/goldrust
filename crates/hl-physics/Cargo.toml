@@ -1,6 +1,6 @@
 [package]
 name = "hl-physics"
-description = "Port de pm_shared y colisiones por hulls del motor GoldSrc."
+description = "Port of pm_shared and GoldSrc engine hull collision."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

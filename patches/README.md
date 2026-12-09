@@ -1,10 +1,10 @@
 # patches/
 
-Parches propios sobre los repos de `vendor/`. Nunca se editan los submódulos
-directamente: se aplican aquí para distinguir lo nuestro de lo ajeno y poder
-rebasarlos al actualizar.
+Project-owned patches over the repositories in `vendor/`. Submodules are never
+edited in place: patches are kept here to separate our changes from third-party
+code and to rebase them on update.
 
-Convención: `NNNN-area-descripcion.patch` generado con `git format-patch` o
-`git diff` desde el commit fijado.
+Convention: `NNNN-area-description.patch`, generated with `git format-patch` or
+`git diff` from the pinned commit.
 
-Estado: vacío (Fase 1 no requiere cambios en vendor/).
+State: empty (Phase 1 needs no vendor changes).

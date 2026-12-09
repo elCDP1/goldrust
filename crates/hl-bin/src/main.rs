@@ -1,14 +1,14 @@
-//! Binario final `hl-rs`.
+//! Final `hl-rs` binary.
 //!
-//! H0: solo comprueba que el workspace se construye. El arranque real
-//! (VFS + assets + motor) llega en hitos posteriores.
+//! H0: only proves that the workspace builds. Real start-up (VFS + assets +
+//! engine) arrives in later milestones.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 fn main() {
     eprintln!(
-        "hl-rs: esqueleto H0. Todavia no hay motor ni juego que arrancar.\n\
-         Consulta docs/progreso.md para el estado real del proyecto."
+        "hl-rs: H0 skeleton. There is no engine or game to start yet.\n\
+         See WORKSPACE.md for the real project state."
     );
     std::process::exit(1);
 }

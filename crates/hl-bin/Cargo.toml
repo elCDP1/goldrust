@@ -1,6 +1,6 @@
 [package]
 name = "hl-bin"
-description = "Binario final hl-rs: arranque directo al juego, sin intros ni Steam."
+description = "Final hl-rs binary: starts the game directly, with no intros or Steam."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,5 +9,5 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-# En H0 no hay dependencias: el binario es un stub. `hl-bin` enlazará los
-# demás crates cuando exista el motor (H6+).
+# No dependencies in H0: the binary is a stub. `hl-bin` links the other
+# crates once the engine exists (H6+).

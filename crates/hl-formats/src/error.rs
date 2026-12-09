@@ -1,39 +1,39 @@
-//! Errores de parseo de los formatos GoldSrc.
+//! Parse errors for the GoldSrc formats.
 //!
-//! Todos los parsers devuelven `Result` con este tipo: nunca hay pánicos ni
-//! lecturas fuera de límites, ni siquiera con archivos truncados o corruptos.
+//! Every parser returns `Result` with this type: no panics and no
+//! out-of-bounds reads, even with truncated or corrupt files.
 
 use core::fmt;
 
-/// Error de lectura de un formato.
+/// Error while reading a format.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FormatError {
-    /// El fichero o el lump termina antes de lo que el formato pide.
+    /// The file or lump ends before the format requires.
     Truncated {
-        /// Posición donde empezaba la lectura.
+        /// Offset where the read started.
         offset: usize,
-        /// Bytes que se pedían.
+        /// Bytes requested.
         needed: usize,
-        /// Bytes que quedaban.
+        /// Bytes remaining.
         available: usize,
     },
-    /// La firma (`magic`) no es la esperada.
+    /// The signature (`magic`) is not the expected one.
     BadMagic {
-        /// Firma esperada, en ASCII.
+        /// Expected signature, in ASCII.
         expected: &'static str,
-        /// Cuatro primeros bytes encontrados.
+        /// First four bytes found.
         found: [u8; 4],
     },
-    /// La versión del formato no es la soportada.
+    /// The format version is not supported.
     BadVersion { expected: i32, found: i32 },
-    /// Un desplazamiento o tamaño apunta fuera del fichero.
+    /// An offset or size points outside the file.
     BadOffset {
         offset: usize,
         size: usize,
         len: usize,
     },
-    /// El contenido no cumple una invariante del formato (tamaño no múltiplo,
-    /// nombre inválido, índice fuera de tabla...).
+    /// The content breaks a format invariant (non-multiple size, invalid
+    /// name, index outside a table...).
     InvalidData(&'static str),
 }
 
@@ -46,30 +46,23 @@ impl fmt::Display for FormatError {
                 available,
             } => write!(
                 f,
-                "datos truncados en el byte {offset}: se pedían {needed} y quedaban {available}"
+                "truncated data at byte {offset}: needed {needed}, {available} left"
             ),
             Self::BadMagic { expected, found } => {
-                write!(
-                    f,
-                    "firma incorrecta: se esperaba {expected}, se encontró {found:?}"
-                )
+                write!(f, "bad signature: expected {expected}, found {found:?}")
             }
             Self::BadVersion { expected, found } => {
-                write!(
-                    f,
-                    "versión incorrecta: se esperaba {expected}, se encontró {found}"
-                )
+                write!(f, "bad version: expected {expected}, found {found}")
             }
-            Self::BadOffset { offset, size, len } => write!(
-                f,
-                "desplazamiento fuera del fichero: {offset} + {size} > {len}"
-            ),
-            Self::InvalidData(message) => write!(f, "datos inválidos: {message}"),
+            Self::BadOffset { offset, size, len } => {
+                write!(f, "offset outside the file: {offset} + {size} > {len}")
+            }
+            Self::InvalidData(message) => write!(f, "invalid data: {message}"),
         }
     }
 }
 
 impl std::error::Error for FormatError {}
 
-/// Resultado de un parser de formato.
+/// Result of a format parser.
 pub type Result<T> = core::result::Result<T, FormatError>;

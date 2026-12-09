@@ -1,9 +1,9 @@
 # traces/
 
-Trazas de referencia del Half-Life original y del build propio.
+Reference traces from the original Half-Life and from the project build.
 
-- `*.csv`, `*.json`: **se versionan** (ligeros, auditables).
-- `demos/`, `raw/`: ignorados por git (pesados / derivados de assets).
-- Formato: ver `FORMAT.md` (se define en Fase 2).
+- `*.csv`, `*.json`: **versioned** (small and auditable).
+- `demos/`, `raw/`: ignored by Git (large or asset-derived).
+- Format: see `FORMAT.md` (defined in Phase 2).
 
-Estado: pendiente (Fase 2).
+State: pending (Phase 2). No trace files exist yet.

@@ -1,6 +1,6 @@
 [package]
 name = "hl-game"
-description = "Logica de juego: entidades, armas, NPC, triggers, guardado y carga."
+description = "Game logic: entities, weapons, NPCs, triggers, save and load."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

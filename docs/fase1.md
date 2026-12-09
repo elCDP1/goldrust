@@ -1,58 +1,62 @@
-# Fase 1 — Entorno reproducible y base jugable
+# Phase 1 — Reproducible environment and playable base
 
-**Estado: completada** (2026-12-09), con las salvedades indicadas en §8.
-Objetivo: Half-Life jugable sobre Xash3D FWGS + hlsdk-portable, con los assets
-legítimos del usuario, y todo reproducible.
+**State: complete** (2026-12-09), with the caveats listed in §8.
+Goal: a playable Half-Life on Xash3D FWGS + hlsdk-portable, using the user's
+legitimate assets, with a reproducible process.
 
-## 1. Entorno
+## 1. Environment
 
-| Elemento | Valor |
+| Item | Value |
 |---|---|
-| SO host | Windows 11 Pro 10.0.26300, x64, 16 hilos |
-| Build Linux | WSL2, distro `archlinux`, kernel 6.18.58.1, 7.6 GiB RAM |
-| Disco | `C:` 48.5 GB libres; VHDX WSL 928 GB libres |
+| Host OS | Windows 11 Pro 10.0.26300, x64, 16 threads |
+| Linux build | WSL2, distribution `archlinux`, kernel 6.18.58.1, 7.6 GiB RAM |
+| Disk | `C:` 48.5 GB free; WSL VHDX 928 GB free |
 | MSVC | Build Tools 2022 (`C:\BuildTools`, VC Tools x86/x64) |
-| Rust | 1.98 (Windows) / 1.99 (WSL) |
+| Rust | 1.98 (Windows) / 1.99 (WSL) at the time |
 | Node | 24.13 (Windows) / 26.13 (WSL) |
-| Java | 21 (WSL, para Ghidra) / 8 (Windows, insuficiente para Ghidra) |
-| CMake | 4.5.1 (Windows) / `cmake` Arch (WSL) |
+| Java | 21 (WSL, for Ghidra) / 8 (Windows, too old for Ghidra) |
+| CMake | 4.5.1 (Windows) / `cmake` from Arch (WSL) |
 | GCC / Clang | GCC 16.2.1 / clang 22 (WSL) |
 | Half-Life | Steam AppID 70, `PatchVersion=1.1.2.2` (25th Anniversary) |
-| Ruta HL | `C:\Program Files (x86)\Steam\steamapps\common\Half-Life` |
-| Assets | copiados a `assets/valve` (538.1 MB, 4325 ficheros) |
+| HL path | `C:\Program Files (x86)\Steam\steamapps\common\Half-Life` |
+| Assets | copied to `assets/valve` (538.1 MB, 4325 files) |
 
-### Adaptaciones respecto al prompt original
+### Adaptations from the original prompt
 
-El prompt asume Ubuntu/Debian. En este equipo:
+The prompt assumes Ubuntu/Debian. On this machine:
 
-- Ubuntu → **Arch Linux en WSL2**. Traducción de paquetes: `apt` → `pacman`
-  (`sdl2`, `freetype2`, `fontconfig`, `opus`, `bzip2`, `cmake`, `ninja`, `clang`,
-  `valgrind`, `jdk21-openjdk`, `xorg-server-xvfb`, `xdotool`, `imagemagick`).
-- El proyecto vive en la raíz del repo `goldrust`, no en `~/hl-rust`.
-- **32 bits (i686) Linux no es viable en Arch**: `multilib` no incluye
-  `lib32-sdl2` ni `lib32-mpg123`. El build de paridad x86 se hará con **MSVC x86**
-  en Windows (mismo compilador que el oráculo `hl.exe`); ver ADR-004/007.
-- `-basedir` no existe en Xash3D FWGS: el directorio base se pasa por
-  `XASH3D_BASEDIR` (documentado en los scripts).
+- Ubuntu → **Arch Linux in WSL2**. Package translation: `apt` → `pacman`
+  (`sdl2`, `freetype2`, `fontconfig`, `opus`, `bzip2`, `cmake`, `ninja`,
+  `clang`, `valgrind`, `jdk21-openjdk`, `xorg-server-xvfb`, `xdotool`,
+  `imagemagick`).
+- The project lives at the root of the `goldrust` repository, not in
+  `~/hl-rust`.
+- **32-bit (i686) Linux is not viable on Arch**: `multilib` does not include
+  `lib32-sdl2` or `lib32-mpg123`. The x86 parity build uses **MSVC x86** on
+  Windows (the same compiler family as the `hl.exe` oracle); see ADR-004 and
+  ADR-007.
+- `-basedir` does not exist in Xash3D FWGS: the base directory is passed
+  through `XASH3D_BASEDIR` (documented in the scripts).
 
-## 2. Repos vendor (commits fijados)
+## 2. Vendor repositories (pinned commits)
 
-Submódulos en `vendor/`, con `ignore = all` para no ensuciar el repo con builds.
+Submodules in `vendor/`, with `ignore = all` so builds do not dirty the
+repository.
 
-| Repo | Commit | Rama | Licencia |
+| Repo | Commit | Branch | Licence |
 |---|---|---|---|
 | xash3d-fwgs | `6889d58563b8c53ba141bcfc83eac42f778b438a` | master | GPL-3.0 |
 | hlsdk-portable | `b562490665c48d273f352d62228577cd003c4d92` | master | HL SDK (Valve) |
 | halflife | `b1b5cf5892918535619b2937bb927e46cb097ba1` | master | HL SDK (Valve) |
 | ReHLDS | `8305936010ccd038af7665a17527df5c53965f58` | master | GPL-3.0 |
 
-Los clonados se hicieron con `git submodule add` + `git submodule update --init
---recursive` (nunca ZIP de GitHub). Los submódulos internos de xash3d-fwgs se
-trajeron con `--depth 1`; los cuatro repos principales son clones completos.
+Cloning used `git submodule add` + `git submodule update --init --recursive`,
+never GitHub ZIP archives. Internal submodules of xash3d-fwgs were fetched with
+`--depth 1`; the four main repositories are full clones.
 
 ## 3. Build
 
-### Motor — Xash3D FWGS (Linux x86_64, release)
+### Engine — Xash3D FWGS (Linux x86_64, release)
 
 ```bash
 ./waf configure -T release -8 --enable-dedicated
@@ -60,21 +64,22 @@ trajeron con `--depth 1`; los cuatro repos principales son clones completos.
 ./waf install --destdir=build/xash3d-stage
 ```
 
-Resultado: **OK en 4m05s**. Artefactos:
+Result: **OK in 4m05s**. Artefacts:
 
-| Fichero | Tamaño |
+| File | Size |
 |---|---|
 | `xash3d` | 27 KB |
 | `libxash.so` | 12 MB |
-| `libxash_ded.so` | — (dedicado) |
+| `libxash_ded.so` | — (dedicated) |
 | `filesystem_stdio.so` | 474 KB |
 | `libref_gl.so` | 1.7 MB |
 | `libmenu.so` | 6.9 MB |
-| `valve/extras.pk3` | 152 ficheros |
+| `valve/extras.pk3` | 152 files |
 
-Versión reportada por el motor: **Xash3D FWGS 49/0.21 (linux-amd64 build 4269)**.
+Engine version reported at start-up: **Xash3D FWGS 49/0.21
+(linux-amd64 build 4269)**.
 
-### Juego — hlsdk-portable (Linux x86_64, release)
+### Game — hlsdk-portable (Linux x86_64, release)
 
 ```bash
 ./waf configure -T release -8
@@ -82,29 +87,29 @@ Versión reportada por el motor: **Xash3D FWGS 49/0.21 (linux-amd64 build 4269)*
 ./waf install --destdir=build/hlsdk-stage
 ```
 
-Resultado: **OK en 55s**. Artefactos copiados a `assets/valve`:
+Result: **OK in 55s**. Artefacts copied to `assets/valve`:
 
-| Fichero | Tamaño | Destino |
+| File | Size | Destination |
 |---|---|---|
 | `hl_amd64.so` | 10.98 MB | `assets/valve/dlls/` |
 | `client_amd64.so` | 5.86 MB | `assets/valve/cl_dlls/` |
 
-Opciones de compilación relevantes de hlsdk-portable (salida de `waf configure`):
-predicción local de armas **ON**, `SPEAKABLE_TARGETS` **ON**, `hud_allow_hd` **ON**,
-satchel antiguo **OFF**. Estas opciones pueden diferir de HL25 y se revisarán en
-Fase 2 (catálogo de diferencias).
+Relevant hlsdk-portable build options (from `waf configure`): local weapon
+prediction **ON**, `SPEAKABLE_TARGETS` **ON**, `hud_allow_hd` **ON**, legacy
+satchel **OFF**. These options may differ from HL25 and will be reviewed in
+Phase 2 (difference catalogue).
 
 ### Assets
 
-- Copia local de `valve/` con `robocopy`; **Steam no se modifica**.
-- Manifiesto de hashes en `docs/assets-manifest.txt` (4325 ficheros + binarios
-  clave `hl.exe`, `hw.dll`, `sw.dll`, `valve/dlls/hl.dll`,
+- Local copy of `valve/` made with `robocopy`; **Steam is not modified**.
+- Hash manifest in `docs/assets-manifest.txt` (4325 files plus the key
+  binaries `hl.exe`, `hw.dll`, `sw.dll`, `valve/dlls/hl.dll`,
   `valve/cl_dlls/client.dll`, `valve/steam.inf`).
-- `assets/` está en `.gitignore`; no se versiona ningún asset.
+- `assets/` is in `.gitignore`; no asset is committed.
 
-## 4. Verificación funcional
+## 4. Functional verification
 
-### 4.1 Servidor dedicado (`scripts/smoke-dedicated.sh`)
+### 4.1 Dedicated server (`scripts/smoke-dedicated.sh`)
 
 ```
 map c1a0
@@ -114,29 +119,29 @@ version : 49/0.21 4269 insecure (70)
 map     : c1a0
 ```
 
-El grafo del mapa, entidades, modelos y sonidos cargan sin errores críticos.
-`save`/`load` no existen en el servidor dedicado (son comandos de cliente), por
-lo que la persistencia se verificó en el cliente (§4.2).
+The map graph, entities, models and sounds load without critical errors.
+`save`/`load` do not exist on a dedicated server (they are client commands),
+so persistence was verified in the client (§4.2).
 
-### 4.2 Cliente en Xvfb (`scripts/smoke-client-xvfb.sh`, `scripts/smoke-input.sh`)
+### 4.2 Client under Xvfb (`scripts/smoke-client-xvfb.sh`, `scripts/smoke-input.sh`)
 
-Ejecución headless con Xvfb + llvmpipe, entrada inyectada con `xdotool` y capturas
-con ImageMagick. Salidas en `analysis/smoke-client/` y `analysis/smoke-input/`
-(**no versionadas**: contienen imágenes del juego).
+Headless run with Xvfb + llvmpipe, input injected with `xdotool` and captures
+made with ImageMagick. Output goes to `analysis/smoke-client/` and
+`analysis/smoke-input/` (**not versioned**: they contain in-game images).
 
-| Comprobación | Evidencia |
+| Check | Evidence |
 |---|---|
-| Carga de `c1a0` | captura con la intro del tranvía renderizada |
-| Movimiento | `cl_showpos`: `pos 984.00 654.00` → `908.09 1023.97` tras caminar |
-| Guardar | `Saving game to save/autotest.sav...` + `SAVE/autotest.sav` (85 KB) + `.bmp` |
-| Cargar | `Loading game from save/autotest.sav...` + `Loading game from save/c1a0.HL1` |
-| HUD / armas | HUD completo, lista de armas y viewmodel tras `impulse 101` |
-| Disparo | pistola `18` → `15` balas tras 3 clicks y decal de impacto en la pared |
+| `c1a0` loads | screenshot with the tram intro rendered |
+| Movement | `cl_showpos`: `pos 984.00 654.00` → `908.09 1023.97` after walking |
+| Save | `Saving game to save/autotest.sav...` + `SAVE/autotest.sav` (85 KB) + `.bmp` |
+| Load | `Loading game from save/autotest.sav...` + `Loading game from save/c1a0.HL1` |
+| HUD / weapons | full HUD, weapon list and viewmodel after `impulse 101` |
+| Shooting | pistol `18` → `15` bullets after 3 clicks, impact decal on the wall |
 
-Conclusión: **el criterio de éxito de Fase 1 se cumple** (arranque, `c1a0`,
-movimiento, disparo, guardar/cargar), sobre build x86_64 Linux.
+Conclusion: **the Phase 1 success criterion is met** (start, `c1a0`, movement,
+shooting, save/load) on the Linux x86_64 build.
 
-## 5. Reproducibilidad
+## 5. Reproducibility
 
 ```powershell
 git clone --recursive https://github.com/elCDP1/goldrust
@@ -147,40 +152,41 @@ wsl -d archlinux -- bash scripts/build-all.sh
 scripts\play.bat +map c1a0
 ```
 
-## 6. Advertencias conocidas (no bloqueantes)
+## 6. Known warnings (non-blocking)
 
-- `SV_LoadProgs: couldn't get physics API`: el GameDLL no exporta la API de física
-  extendida de Xash3D. El juego funciona con la ruta GoldSrc; **pendiente** de
-  confirmar en Fase 2 si afecta a la paridad de movimiento.
-- `CL_LoadProgs: failed to get address of HUD_GetRenderInterface / HUD_ClipMoveToEntity /
-  IN_ClientTouchEvent / HUD_GetSoundInterface / Voice_StartChannel`: extensiones
-  opcionales de Xash3D que hlsdk-portable master no exporta; HUD y voces funcionan
-  por la interfaz legacy.
-- `unexpected end of sprites/hud.txt (257 should be 247)`: diferencia de longitud
-  del `hud.txt` de Steam respecto al esperado; el HUD se dibuja correctamente.
-- `FS_LoadImage: couldn't load "gfx/shell/..."`: imágenes del menú que no están en
-  los assets de Steam; Xash3D usa `extras.pk3`. Cosmético del menú.
-- `Unknown command "s_refgain"`, `"gl_texturemode"`, etc.: cvars de GoldSrc que
-  Xash3D no implementa. Se revisarán como diferencias en Fase 2.
+- `SV_LoadProgs: couldn't get physics API`: the game DLL does not export
+  Xash3D's extended physics API. The game runs on the GoldSrc path; Phase 2
+  must confirm whether this affects movement parity.
+- `CL_LoadProgs: failed to get address of HUD_GetRenderInterface /
+  HUD_ClipMoveToEntity / IN_ClientTouchEvent / HUD_GetSoundInterface /
+  Voice_StartChannel`: optional Xash3D extensions that hlsdk-portable master
+  does not export. HUD and voices work through the legacy interface.
+- `unexpected end of sprites/hud.txt (257 should be 247)`: the Steam `hud.txt`
+  differs in length from the expected file; the HUD still draws correctly.
+- `FS_LoadImage: couldn't load "gfx/shell/..."`: menu images that are not in
+  the Steam assets; Xash3D uses `extras.pk3`. Cosmetic menu difference.
+- `Unknown command "s_refgain"`, `"gl_texturemode"`, etc.: GoldSrc cvars that
+  Xash3D does not implement. They will be reviewed as differences in Phase 2.
 
-## 7. Cambios y decisiones
+## 7. Changes and decisions
 
-- ADR-001 (plataforma Windows/WSL2), ADR-002 (submódulos), ADR-003 (copia de
-  assets), ADR-004/007 (x86_64 primero; x86 vía MSVC), ADR-005 (raíz del repo),
-  ADR-006 (trazas) en `docs/decisiones.md`.
-- Scripts: `build-xash3d.sh`, `build-all.sh`, `setup-wsl.sh`, `prepare-assets.ps1`,
-  `run-game.sh`, `play.bat`, `smoke-dedicated.sh`, `smoke-client-xvfb.sh`,
-  `smoke-input.sh`.
+- ADR-001 (Windows/WSL2 platform), ADR-002 (submodules), ADR-003 (asset
+  copy), ADR-004/007 (x86_64 first; x86 through MSVC), ADR-005 (repository
+  root), ADR-006 (traces) in [`decisiones.md`](decisiones.md).
+- Scripts: `build-xash3d.sh`, `build-all.sh`, `setup-wsl.sh`,
+  `prepare-assets.ps1`, `run-game.sh`, `play.bat`, `smoke-dedicated.sh`,
+  `smoke-client-xvfb.sh`, `smoke-input.sh`.
 
-## 8. Pendiente / riesgos
+## 8. Pending work and risks
 
-1. **Build x86 de paridad**: falta compilar Xash3D + hlsdk con MSVC x86 en Windows
-   (o una distro Ubuntu WSL con multiarch) y comparar FP con el original.
-   Es el trabajo central de Fase 2/3; no bloquea Fase 1.
-2. **Assets del usuario**: la copia incluye `config.cfg` y `SAVE/` personales del
-   usuario. Para tests deterministas habrá que usar una config limpia
-   (`-nowriteconfig`, configs de referencia) en Fase 2.
-3. **Rutas**: `assets/` ocupa 538 MB; `build/` y `analysis/` están ignorados.
-4. **Versión del SDK**: master de hlsdk-portable aplica bugfixes que el HL 1.1.2.2
-   original puede no tener. En Fase 2 se catalogará cada diferencia
-   (BUG/MECÁNICA) antes de tocar nada.
+1. **x86 parity build**: Xash3D + hlsdk still need an MSVC x86 build on
+   Windows (or an Ubuntu WSL distribution with multiarch) and a floating-point
+   comparison with the original. This is the core of Phase 2/3 and does not
+   block Phase 1.
+2. **User assets**: the copy includes the user's personal `config.cfg` and
+   `SAVE/` files. Deterministic tests need a clean configuration
+   (`-nowriteconfig`, reference configs) in Phase 2.
+3. **Disk use**: `assets/` takes 538 MB; `build/` and `analysis/` are ignored.
+4. **SDK version**: hlsdk-portable master includes fixes that the original HL
+   1.1.2.2 may not have. Phase 2 must classify each difference (BUG/MECHANIC)
+   before changing anything.

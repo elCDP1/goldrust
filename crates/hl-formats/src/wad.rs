@@ -1,69 +1,69 @@
-//! Parser de WAD3 (Half-Life) y de sus texturas mip.
+//! WAD3 (Half-Life) parser and its mip textures.
 //!
-//! Formato tomado de `common/wadfile.h` de Xash3D FWGS:
+//! Format from Xash3D FWGS `common/wadfile.h`:
 //!
-//! - cabecera: firma `WAD3`, número de lumps y desplazamiento de la tabla;
-//! - tabla: `dlumpinfo_t` de 32 bytes por lump;
-//! - `TYP_MIPTEX` (67): `mip_t` de 40 bytes + cuatro niveles + paleta opcional.
+//! - header: `WAD3` signature, lump count and table offset;
+//! - table: 32-byte `dlumpinfo_t` per lump;
+//! - `TYP_MIPTEX` (67): 40-byte `mip_t` + four levels + optional palette.
 //!
-//! Los desplazamientos de los niveles de mip son **relativos al inicio de
-//! `mip_t`**, igual que en `img_wad.c` de Xash3D.
+//! Mip level offsets are **relative to the start of `mip_t`**, as in Xash3D
+//! `img_wad.c`.
 
 use crate::error::{FormatError, Result};
 use crate::reader::Reader;
 
-/// Firma de un WAD3 little-endian (`"WAD3"`).
+/// Little-endian WAD3 signature (`"WAD3"`).
 pub const ID_WAD3: u32 = u32::from_le_bytes(*b"WAD3");
 
-/// Longitud en bytes de un `dlumpinfo_t`.
+/// Byte length of one `dlumpinfo_t`.
 const LUMP_INFO_SIZE: usize = 32;
 
-/// Longitud en bytes de un `mip_t`.
+/// Byte length of one `mip_t`.
 const MIP_HEADER_SIZE: usize = 40;
 
-/// Tipo de lump: textura con mips.
+/// Lump type: texture with mips.
 pub const TYP_MIPTEX: i8 = 67;
-/// Tipo de lump: paleta de 768 bytes.
+/// Lump type: 768-byte palette.
 pub const TYP_PALETTE: i8 = 64;
-/// Tipo de lump: imagen de menú/HUD sin mips.
+/// Lump type: menu/HUD image without mips.
 pub const TYP_GFXPIC: i8 = 66;
 
-/// Entrada de la tabla de lumps de un WAD.
+/// WAD lump table entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WadLump {
-    /// Nombre del lump (máximo 15 caracteres, sin NUL).
+    /// Lump name (at most 15 characters, no NUL).
     pub name: String,
-    /// Tipo `TYP_*`.
+    /// `TYP_*` type.
     pub kind: i8,
     pub attribs: i8,
-    /// Desplazamiento del dato dentro del WAD.
+    /// Offset of the data inside the WAD.
     pub file_pos: usize,
-    /// Tamaño en disco.
+    /// Size on disk.
     pub disk_size: usize,
-    /// Tamaño sin comprimir (igual a `disk_size` en WAD3).
+    /// Uncompressed size (equal to `disk_size` in WAD3).
     pub size: usize,
 }
 
-/// Un nivel de mip de una textura.
+/// One mip level of a texture.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MipLevel {
     pub width: u32,
     pub height: u32,
-    /// Índices de la paleta, un byte por píxel.
+    /// Palette indices, one byte per pixel.
     pub pixels: Vec<u8>,
 }
 
-/// Textura mip completa (`mip_t` + niveles).
+/// Complete mip texture (`mip_t` + levels).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MipTexture {
     pub name: String,
     pub width: u32,
     pub height: u32,
-    /// Niveles presentes (normalmente cuatro).
+    /// Present levels (normally four).
     pub levels: Vec<MipLevel>,
 }
 
-/// WAD3 cargado en memoria.
+/// WAD3 loaded in memory.
 #[derive(Clone, Debug)]
 pub struct Wad {
     data: Vec<u8>,
@@ -71,7 +71,7 @@ pub struct Wad {
 }
 
 impl Wad {
-    /// Parsea cabecera y tabla de lumps.
+    /// Parses the header and the lump table.
     pub fn parse(data: Vec<u8>) -> Result<Self> {
         let mut reader = Reader::new(&data);
         let ident = reader.u32()?;
@@ -86,7 +86,7 @@ impl Wad {
         let info_table = reader.i32()?;
         if numlumps < 0 || info_table < 0 {
             return Err(FormatError::InvalidData(
-                "WAD con número de lumps o tabla negativos",
+                "WAD with a negative lump count or table offset",
             ));
         }
 
@@ -94,10 +94,10 @@ impl Wad {
         let info_table = info_table as usize;
         let table_len = numlumps
             .checked_mul(LUMP_INFO_SIZE)
-            .ok_or(FormatError::InvalidData("tabla de lumps desborda"))?;
+            .ok_or(FormatError::InvalidData("lump table overflows"))?;
         let end = info_table
             .checked_add(table_len)
-            .ok_or(FormatError::InvalidData("tabla de lumps desborda"))?;
+            .ok_or(FormatError::InvalidData("lump table overflows"))?;
         if end > data.len() {
             return Err(FormatError::BadOffset {
                 offset: info_table,
@@ -122,7 +122,7 @@ impl Wad {
 
             if file_pos < 0 || disk_size < 0 || size < 0 {
                 return Err(FormatError::InvalidData(
-                    "lump WAD con desplazamiento o tamaño negativos",
+                    "WAD lump with a negative offset or size",
                 ));
             }
             let file_pos = file_pos as usize;
@@ -152,33 +152,33 @@ impl Wad {
         Ok(Self { data, lumps })
     }
 
-    /// Tabla de lumps.
+    /// Lump table.
     #[inline]
     pub fn lumps(&self) -> &[WadLump] {
         &self.lumps
     }
 
-    /// Bytes completos del WAD.
+    /// Full WAD bytes.
     #[inline]
     pub fn data(&self) -> &[u8] {
         &self.data
     }
 
-    /// Busca un lump por nombre. Devuelve el primero que coincide.
+    /// Finds a lump by name. Returns the first match.
     pub fn find(&self, name: &str) -> Option<&WadLump> {
         self.lumps.iter().find(|lump| lump.name == name)
     }
 
-    /// Bytes de un lump.
+    /// Bytes of a lump.
     pub fn lump_data(&self, lump: &WadLump) -> &[u8] {
         &self.data[lump.file_pos..lump.file_pos + lump.disk_size]
     }
 
-    /// Paleta de un lump `TYP_PALETTE` (768 bytes = 256 colores RGB).
+    /// Palette of a `TYP_PALETTE` lump (768 bytes = 256 RGB colours).
     pub fn palette(&self, lump: &WadLump) -> Result<Vec<[u8; 3]>> {
         if lump.kind != TYP_PALETTE {
             return Err(FormatError::InvalidData(
-                "el lump no es una paleta (TYP_PALETTE)",
+                "lump is not a palette (TYP_PALETTE)",
             ));
         }
         let data = self.lump_data(lump);
@@ -197,11 +197,11 @@ impl Wad {
         Ok(out)
     }
 
-    /// Parsea una textura `TYP_MIPTEX`.
+    /// Parses a `TYP_MIPTEX` texture.
     pub fn miptex(&self, lump: &WadLump) -> Result<MipTexture> {
         if lump.kind != TYP_MIPTEX {
             return Err(FormatError::InvalidData(
-                "el lump no es una textura (TYP_MIPTEX)",
+                "lump is not a texture (TYP_MIPTEX)",
             ));
         }
 
@@ -213,14 +213,16 @@ impl Wad {
         let offsets = [reader.u32()?, reader.u32()?, reader.u32()?, reader.u32()?];
 
         if width == 0 || height == 0 {
-            return Err(FormatError::InvalidData("textura con ancho o alto cero"));
+            return Err(FormatError::InvalidData(
+                "texture with zero width or height",
+            ));
         }
-        // Los assets oficiales incluyen texturas de 320x160 (`C2A1_W1` en
-        // `halflife.wad`). El límite alto es solo una cota de cordura contra
-        // ficheros corruptos.
+        // Official assets include 320x160 textures (`C2A1_W1` in
+        // `halflife.wad`). The upper bound is only a sanity limit against
+        // corrupt files.
         if width > 2048 || height > 2048 {
             return Err(FormatError::InvalidData(
-                "textura mayor de 2048x2048 (no es GoldSrc)",
+                "texture larger than 2048x2048 (not GoldSrc)",
             ));
         }
 
@@ -230,7 +232,7 @@ impl Wad {
             let size = level_size(width, height, level);
             let end = offset
                 .checked_add(size)
-                .ok_or(FormatError::InvalidData("nivel de mip desborda"))?;
+                .ok_or(FormatError::InvalidData("mip level overflows"))?;
             if offset < MIP_HEADER_SIZE || end > data.len() {
                 return Err(FormatError::BadOffset {
                     offset,
@@ -255,7 +257,7 @@ impl Wad {
     }
 }
 
-/// Tamaño de un nivel de mip en píxeles.
+/// Size of one mip level in pixels.
 #[inline]
 fn level_size(width: u32, height: u32, level: usize) -> usize {
     let shift = level as u32;
@@ -268,7 +270,7 @@ fn level_size(width: u32, height: u32, level: usize) -> usize {
 mod tests {
     use super::*;
 
-    /// Construye un WAD3 con los lumps indicados.
+    /// Builds a WAD3 with the given lumps.
     fn build_wad(entries: &[(&str, i8, Vec<u8>)]) -> Vec<u8> {
         let header_len = 12;
         let mut data = Vec::new();
@@ -319,7 +321,7 @@ mod tests {
         mip.extend(std::iter::repeat_n(2u8, 4));
         mip.extend(std::iter::repeat_n(3u8, 1));
         mip.extend(std::iter::repeat_n(4u8, 1));
-        // Paleta opcional después de los mips: 2 bytes de cuenta + 768.
+        // Optional palette after the mips: 2-byte count + 768 bytes.
         mip.extend_from_slice(&256u16.to_le_bytes());
         mip.extend(std::iter::repeat_n(0xAAu8, 768));
         mip
@@ -343,13 +345,13 @@ mod tests {
             ("stone", TYP_MIPTEX, mip_texture("stone")),
         ]);
 
-        let wad = Wad::parse(wad_bytes).expect("WAD válido");
+        let wad = Wad::parse(wad_bytes).expect("valid WAD");
         assert_eq!(wad.lumps().len(), 2);
         assert_eq!(wad.lumps()[1].name, "stone");
         assert_eq!(wad.lumps()[1].kind, TYP_MIPTEX);
 
-        let lump = wad.find("stone").expect("lump stone");
-        let mip = wad.miptex(lump).expect("textura válida");
+        let lump = wad.find("stone").expect("stone lump");
+        let mip = wad.miptex(lump).expect("valid texture");
         assert_eq!(mip.name, "stone");
         assert_eq!(mip.width, 4);
         assert_eq!(mip.height, 4);
@@ -359,8 +361,8 @@ mod tests {
         assert_eq!(mip.levels[3].pixels, vec![4]);
 
         let palette = wad
-            .palette(wad.find("palette").expect("paleta"))
-            .expect("paleta válida");
+            .palette(wad.find("palette").expect("palette"))
+            .expect("valid palette");
         assert_eq!(palette.len(), 256);
         assert_eq!(palette[0], [0, 0x10, 0x20]);
         assert_eq!(palette[255], [0xff, 0x10, 0x20]);
@@ -392,7 +394,7 @@ mod tests {
     #[test]
     fn rejects_wrong_lump_kind() {
         let wad_bytes = build_wad(&[("stone", TYP_MIPTEX, mip_texture("stone"))]);
-        let wad = Wad::parse(wad_bytes).expect("WAD válido");
+        let wad = Wad::parse(wad_bytes).expect("valid WAD");
         let lump = wad.find("stone").expect("lump");
         assert!(wad.palette(lump).is_err());
     }

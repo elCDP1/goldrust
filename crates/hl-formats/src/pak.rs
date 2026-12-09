@@ -1,30 +1,30 @@
-//! Parser de archivos PAK de GoldSrc (`pak0.pak`).
+//! GoldSrc PAK parser (`pak0.pak`).
 //!
-//! El PAK es el contenedor de Quake que Half-Life heredó: cabecera `PACK` con
-//! el desplazamiento y la longitud del directorio, y entradas de 64 bytes
-//! (`nombre[56]`, `filepos`, `filelen`).
+//! The PAK is the Quake container that Half-Life inherited: a `PACK` header
+//! with the directory offset and length, and 64-byte entries
+//! (`name[56]`, `filepos`, `filelen`).
 
 use crate::error::{FormatError, Result};
 use crate::reader::Reader;
 
-/// Firma little-endian de un PAK (`"PACK"`).
+/// Little-endian PAK signature (`"PACK"`).
 pub const ID_PAK: u32 = u32::from_le_bytes(*b"PACK");
 
-/// Tamaño de una entrada del directorio.
+/// Size of one directory entry.
 const ENTRY_SIZE: usize = 64;
 
-/// Entrada del directorio de un PAK.
+/// PAK directory entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PakEntry {
-    /// Ruta interna, con `/` como separador.
+    /// Internal path, with `/` as the separator.
     pub name: String,
-    /// Desplazamiento del contenido dentro del PAK.
+    /// Content offset inside the PAK.
     pub offset: usize,
-    /// Longitud del contenido.
+    /// Content length.
     pub length: usize,
 }
 
-/// PAK cargado en memoria.
+/// PAK loaded in memory.
 #[derive(Clone, Debug)]
 pub struct Pak {
     data: Vec<u8>,
@@ -32,7 +32,7 @@ pub struct Pak {
 }
 
 impl Pak {
-    /// Parsea cabecera y directorio y valida cada entrada.
+    /// Parses the header and directory and validates every entry.
     pub fn parse(data: Vec<u8>) -> Result<Self> {
         let mut reader = Reader::new(&data);
         let ident = reader.u32()?;
@@ -47,19 +47,19 @@ impl Pak {
         let dir_length = reader.i32()?;
         if dir_offset < 0 || dir_length < 0 {
             return Err(FormatError::InvalidData(
-                "PAK con directorio de desplazamiento o longitud negativos",
+                "PAK with a negative directory offset or length",
             ));
         }
         let dir_offset = dir_offset as usize;
         let dir_length = dir_length as usize;
         if dir_length % ENTRY_SIZE != 0 {
             return Err(FormatError::InvalidData(
-                "directorio PAK con tamaño no múltiplo de 64",
+                "PAK directory size is not a multiple of 64",
             ));
         }
         let dir_end = dir_offset
             .checked_add(dir_length)
-            .ok_or(FormatError::InvalidData("directorio PAK desborda"))?;
+            .ok_or(FormatError::InvalidData("PAK directory overflows"))?;
         if dir_end > data.len() {
             return Err(FormatError::BadOffset {
                 offset: dir_offset,
@@ -79,7 +79,7 @@ impl Pak {
             let length = reader.u32()? as usize;
             let end = offset
                 .checked_add(length)
-                .ok_or(FormatError::InvalidData("entrada PAK desborda"))?;
+                .ok_or(FormatError::InvalidData("PAK entry overflows"))?;
             if end > data.len() {
                 return Err(FormatError::BadOffset {
                     offset,
@@ -97,18 +97,18 @@ impl Pak {
         Ok(Self { data, entries })
     }
 
-    /// Entradas del directorio, en el orden del fichero.
+    /// Directory entries, in file order.
     #[inline]
     pub fn entries(&self) -> &[PakEntry] {
         &self.entries
     }
 
-    /// Busca una entrada por ruta interna (comparación exacta).
+    /// Finds an entry by internal path (exact comparison).
     pub fn entry(&self, name: &str) -> Option<&PakEntry> {
         self.entries.iter().find(|entry| entry.name == name)
     }
 
-    /// Contenido de una entrada.
+    /// Content of an entry.
     pub fn read(&self, entry: &PakEntry) -> &[u8] {
         &self.data[entry.offset..entry.offset + entry.length]
     }
@@ -153,12 +153,12 @@ mod tests {
             ("maps/c1a0.bsp", b"bsp-data"),
             ("sound/player/pl_step1.wav", b"wav-data"),
         ]);
-        let pak = Pak::parse(pak_bytes).expect("PAK válido");
+        let pak = Pak::parse(pak_bytes).expect("valid PAK");
 
         assert_eq!(pak.entries().len(), 2);
-        let entry = pak.entry("maps/c1a0.bsp").expect("mapa");
+        let entry = pak.entry("maps/c1a0.bsp").expect("map");
         assert_eq!(pak.read(entry), b"bsp-data");
-        assert_eq!(pak.entry("no/existe").map(|e| e.name.as_str()), None);
+        assert_eq!(pak.entry("does/not/exist").map(|e| e.name.as_str()), None);
     }
 
     #[test]
@@ -180,7 +180,7 @@ mod tests {
     fn rejects_file_outside_pak() {
         let mut data = build_pak(&[("a.txt", b"x")]);
         let dir_offset = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as usize;
-        // filepos de la primera entrada
+        // filepos of the first entry
         let pos = dir_offset + 56;
         data[pos..pos + 4].copy_from_slice(&0x00ff_ffffu32.to_le_bytes());
         assert!(Pak::parse(data).is_err());

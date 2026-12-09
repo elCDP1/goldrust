@@ -1,6 +1,7 @@
-//! Renderizado fiel al original, sin mejoras visuales.
+//! Renderer that reproduces the original look: palette, lightmaps, filtering,
+//! blending, sprites and studio models.
 //!
-//! H0: crate vacio a la espera de su hito correspondiente.
-//! Ver `docs/progreso.md`.
+//! Empty crate, waiting for milestone H8.
+//! See `WORKSPACE.md`.
 
 #![deny(unsafe_op_in_unsafe_fn)]

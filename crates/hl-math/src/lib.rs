@@ -1,36 +1,35 @@
-//! Matemáticas con la semántica `float` del motor GoldSrc.
+//! Maths with the GoldSrc engine's `float` semantics.
 //!
-//! Portado del comportamiento de `pm_math.c` / `mathlib` del HL SDK y de
-//! Xash3D FWGS. Se usa `f32` en todas partes para conservar el redondeo del
-//! original; no se usa `mul_add` ni fast-math. Las funciones que operan sobre
-//! ángulos esperan `Vec3` con el orden del motor: `x = pitch`, `y = yaw`,
-//! `z = roll`.
+//! Ported from the behaviour of `pm_math.c` / `mathlib` in the HL SDK and
+//! Xash3D FWGS. `f32` is used everywhere to preserve the original rounding;
+//! no `mul_add` and no fast-math. Functions that work with angles expect a
+//! `Vec3` in engine order: `x = pitch`, `y = yaw`, `z = roll`.
 //!
-//! Referencias de comportamiento (sin copiar código del decompilador):
-//! - `AngleVectors` / `AngleVectorsTranspose`: base ortonormal a partir de
-//!   pitch/yaw/roll, con el sentido de giro de GoldSrc.
-//! - `AngleMatrix` / `AngleIMatrix`: la misma base en forma de matriz 3x4.
-//! - `VectorAngles`: inversa aproximada de `AngleVectors`.
+//! Behaviour references (no decompiler code is copied):
+//! - `AngleVectors` / `AngleVectorsTranspose`: orthonormal basis from
+//!   pitch/yaw/roll, with GoldSrc's direction of rotation.
+//! - `AngleMatrix` / `AngleIMatrix`: the same basis as a 3x4 matrix.
+//! - `VectorAngles`: approximate inverse of `AngleVectors`.
 //!
-//! Todas las funciones son puras y no contienen `unsafe`.
+//! Every function is pure and contains no `unsafe`.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 use core::ops::{Add, AddAssign, Index, IndexMut, Mul, Neg, Sub, SubAssign};
 
-/// Índice de pitch dentro de un `Vec3` de ángulos.
+/// Pitch index inside an angle `Vec3`.
 pub const PITCH: usize = 0;
-/// Índice de yaw dentro de un `Vec3` de ángulos.
+/// Yaw index inside an angle `Vec3`.
 pub const YAW: usize = 1;
-/// Índice de roll dentro de un `Vec3` de ángulos.
+/// Roll index inside an angle `Vec3`.
 pub const ROLL: usize = 2;
 
-/// Factor de conversión usado por `anglemod` en el original.
+/// Conversion factor used by `anglemod` in the original.
 const ANGLEMOD_SCALE: f32 = 65536.0 / 360.0;
-/// Factor inverso usado por `anglemod` en el original.
+/// Inverse factor used by `anglemod` in the original.
 const ANGLEMOD_INV_SCALE: f32 = 360.0 / 65536.0;
 
-/// Vector de tres componentes `f32`, equivalente a `vec3_t` del motor.
+/// Three-component `f32` vector, equivalent to the engine's `vec3_t`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec3 {
     pub x: f32,
@@ -39,34 +38,34 @@ pub struct Vec3 {
 }
 
 impl Vec3 {
-    /// Vector nulo.
+    /// Zero vector.
     pub const ZERO: Self = Self::new(0.0, 0.0, 0.0);
 
-    /// Constructor constante.
+    /// Constant constructor.
     #[inline]
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
     }
 
-    /// Construye desde un array en el orden `[x, y, z]`.
+    /// Builds from an array in `[x, y, z]` order.
     #[inline]
     pub const fn from_array(v: [f32; 3]) -> Self {
         Self::new(v[0], v[1], v[2])
     }
 
-    /// Devuelve `[x, y, z]`.
+    /// Returns `[x, y, z]`.
     #[inline]
     pub const fn to_array(self) -> [f32; 3] {
         [self.x, self.y, self.z]
     }
 
-    /// Producto escalar.
+    /// Dot product.
     #[inline]
     pub fn dot(self, other: Self) -> f32 {
         self.x * other.x + self.y * other.y + self.z * other.z
     }
 
-    /// Producto vectorial, en el mismo orden que `CrossProduct` del original.
+    /// Cross product, in the same order as the original `CrossProduct`.
     #[inline]
     pub fn cross(self, other: Self) -> Self {
         Self::new(
@@ -76,28 +75,28 @@ impl Vec3 {
         )
     }
 
-    /// Longitud euclídea.
+    /// Euclidean length.
     #[inline]
     pub fn length(self) -> f32 {
         self.dot(self).sqrt()
     }
 
-    /// Longitud al cuadrado.
+    /// Squared length.
     #[inline]
     pub fn length_squared(self) -> f32 {
         self.dot(self)
     }
 
-    /// Distancia a otro vector.
+    /// Distance to another vector.
     #[inline]
     pub fn distance(self, other: Self) -> f32 {
         (other - self).length()
     }
 
-    /// Normaliza y devuelve `(vector, longitud_original)`.
+    /// Normalises and returns `(vector, original_length)`.
     ///
-    /// Si la longitud es cero, devuelve el vector sin tocar y longitud 0,
-    /// igual que `VectorNormalize` del original.
+    /// If the length is zero, returns the vector unchanged and length 0,
+    /// exactly like the original `VectorNormalize`.
     #[inline]
     pub fn normalize(self) -> (Self, f32) {
         let length = self.length();
@@ -109,13 +108,13 @@ impl Vec3 {
         }
     }
 
-    /// Multiplica por un escalar.
+    /// Multiplies by a scalar.
     #[inline]
     pub fn scale(self, scale: f32) -> Self {
         self * scale
     }
 
-    /// `base + scale * direction`, equivalente a `VectorMA`.
+    /// `base + scale * direction`, equivalent to `VectorMA`.
     #[inline]
     pub fn vector_ma(base: Self, scale: f32, direction: Self) -> Self {
         Self::new(
@@ -125,25 +124,25 @@ impl Vec3 {
         )
     }
 
-    /// Invierte el signo de las tres componentes.
+    /// Negates all three components.
     #[inline]
     pub fn inverse(self) -> Self {
         -self
     }
 
-    /// `true` si las tres componentes son finitas (ni NaN ni infinito).
+    /// `true` when all three components are finite (no NaN or infinity).
     #[inline]
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
 
-    /// `true` si alguna componente es NaN.
+    /// `true` when any component is NaN.
     #[inline]
     pub fn has_nan(self) -> bool {
         self.x.is_nan() || self.y.is_nan() || self.z.is_nan()
     }
 
-    /// Comparación exacta, como `VectorCompare` del original.
+    /// Exact comparison, like the original `VectorCompare`.
     #[inline]
     pub fn exact_eq(self, other: Self) -> bool {
         self.x == other.x && self.y == other.y && self.z == other.z
@@ -209,7 +208,7 @@ impl Index<usize> for Vec3 {
             0 => &self.x,
             1 => &self.y,
             2 => &self.z,
-            _ => panic!("indice de Vec3 fuera de rango: {index}"),
+            _ => panic!("Vec3 index out of range: {index}"),
         }
     }
 }
@@ -221,12 +220,12 @@ impl IndexMut<usize> for Vec3 {
             0 => &mut self.x,
             1 => &mut self.y,
             2 => &mut self.z,
-            _ => panic!("indice de Vec3 fuera de rango: {index}"),
+            _ => panic!("Vec3 index out of range: {index}"),
         }
     }
 }
 
-/// Base ortonormal calculada a partir de ángulos (pitch, yaw, roll).
+/// Orthonormal basis computed from angles (pitch, yaw, roll).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Basis {
     pub forward: Vec3,
@@ -234,7 +233,7 @@ pub struct Basis {
     pub up: Vec3,
 }
 
-/// Equivalente a `AngleVectors`: devuelve forward/right/up.
+/// Equivalent to `AngleVectors`: returns forward/right/up.
 pub fn angle_vectors(angles: Vec3) -> Basis {
     let angle = angles[YAW] * (core::f32::consts::PI * 2.0 / 360.0);
     let sy = angle.sin();
@@ -259,7 +258,7 @@ pub fn angle_vectors(angles: Vec3) -> Basis {
     }
 }
 
-/// Equivalente a `AngleVectorsTranspose`.
+/// Equivalent to `AngleVectorsTranspose`.
 pub fn angle_vectors_transpose(angles: Vec3) -> Basis {
     let angle = angles[YAW] * (core::f32::consts::PI * 2.0 / 360.0);
     let sy = angle.sin();
@@ -280,16 +279,15 @@ pub fn angle_vectors_transpose(angles: Vec3) -> Basis {
     }
 }
 
-/// Matriz 3x4 en el orden del motor (nueve coeficientes y columna de
-/// traslación).
+/// 3x4 matrix in engine order (nine coefficients plus a translation column).
 pub type Matrix3x4 = [[f32; 4]; 3];
 
-/// Equivalente a `AngleMatrix`.
+/// Equivalent to `AngleMatrix`.
 ///
-/// Reproduce el orden de escritura del original: las **columnas** son
-/// `(forward, -right, up)` y la cuarta columna es la traslación. El original
-/// escribe `matrix[0][0]`, `matrix[1][0]`, `matrix[2][0]` para forward, así que
-/// esta matriz es la transpuesta de `angle_imatrix`.
+/// Reproduces the original write order: the **columns** are
+/// `(forward, -right, up)` and the fourth column is the translation. The
+/// original writes `matrix[0][0]`, `matrix[1][0]`, `matrix[2][0]` for forward,
+/// so this matrix is the transpose of `angle_imatrix`.
 pub fn angle_matrix(angles: Vec3) -> Matrix3x4 {
     let angle = angles[YAW] * (core::f32::consts::PI * 2.0 / 360.0);
     let sy = angle.sin();
@@ -320,9 +318,9 @@ pub fn angle_matrix(angles: Vec3) -> Matrix3x4 {
     ]
 }
 
-/// Equivalente a `AngleIMatrix`.
+/// Equivalent to `AngleIMatrix`.
 ///
-/// Las **filas** son `(forward, -right, up)`, como en el original.
+/// The **rows** are `(forward, -right, up)`, as in the original.
 pub fn angle_imatrix(angles: Vec3) -> Matrix3x4 {
     let angle = angles[YAW] * (core::f32::consts::PI * 2.0 / 360.0);
     let sy = angle.sin();
@@ -353,7 +351,7 @@ pub fn angle_imatrix(angles: Vec3) -> Matrix3x4 {
     ]
 }
 
-/// Equivalente a `VectorTransform`.
+/// Equivalent to `VectorTransform`.
 pub fn vector_transform(input: Vec3, matrix: Matrix3x4) -> Vec3 {
     Vec3::new(
         input.dot(Vec3::from_array([matrix[0][0], matrix[0][1], matrix[0][2]])) + matrix[0][3],
@@ -362,7 +360,7 @@ pub fn vector_transform(input: Vec3, matrix: Matrix3x4) -> Vec3 {
     )
 }
 
-/// Normaliza ángulos al rango [-180, 180], como `NormalizeAngles`.
+/// Normalises angles to [-180, 180], like `NormalizeAngles`.
 pub fn normalize_angles(angles: &mut Vec3) {
     for i in 0..3 {
         if angles[i] > 180.0 {
@@ -373,7 +371,7 @@ pub fn normalize_angles(angles: &mut Vec3) {
     }
 }
 
-/// Interpola ángulos normalizados, como `InterpolateAngles`.
+/// Interpolates normalised angles, like `InterpolateAngles`.
 pub fn interpolate_angles(start: Vec3, end: Vec3, frac: f32) -> Vec3 {
     let mut start = start;
     let mut end = end;
@@ -397,7 +395,7 @@ pub fn interpolate_angles(start: Vec3, end: Vec3, frac: f32) -> Vec3 {
     output
 }
 
-/// Ángulo en grados entre dos vectores, como `AngleBetweenVectors`.
+/// Angle in degrees between two vectors, like `AngleBetweenVectors`.
 pub fn angle_between_vectors(v1: Vec3, v2: Vec3) -> f32 {
     let l1 = v1.length();
     let l2 = v2.length();
@@ -409,7 +407,7 @@ pub fn angle_between_vectors(v1: Vec3, v2: Vec3) -> f32 {
     angle * 180.0 / core::f32::consts::PI
 }
 
-/// Equivalente a `VectorAngles`.
+/// Equivalent to `VectorAngles`.
 pub fn vector_angles(forward: Vec3) -> Vec3 {
     let (yaw, pitch);
 
@@ -434,7 +432,7 @@ pub fn vector_angles(forward: Vec3) -> Vec3 {
     Vec3::new(pitch, yaw, 0.0)
 }
 
-/// Equivalente a `VectorMatrix`.
+/// Equivalent to `VectorMatrix`.
 pub fn vector_matrix(forward: Vec3) -> (Vec3, Vec3) {
     if forward.x == 0.0 && forward.y == 0.0 {
         let right = Vec3::new(1.0, 0.0, 0.0);
@@ -448,12 +446,12 @@ pub fn vector_matrix(forward: Vec3) -> (Vec3, Vec3) {
     (right, up)
 }
 
-/// Equivalente a `anglemod`.
+/// Equivalent to `anglemod`.
 pub fn anglemod(a: f32) -> f32 {
     ANGLEMOD_INV_SCALE * ((a * ANGLEMOD_SCALE) as i32 & 65535) as f32
 }
 
-/// Equivalente a `Q_log2`.
+/// Equivalent to `Q_log2`.
 pub fn q_log2(mut val: u32) -> u32 {
     let mut answer = 0;
     while val >> 1 != 0 {
@@ -517,7 +515,7 @@ mod tests {
         let basis = angle_vectors(angles);
         let matrix = angle_imatrix(angles);
 
-        // En `AngleIMatrix` las filas son (forward, -right, up).
+        // In `AngleIMatrix` the rows are (forward, -right, up).
         assert_vec(
             Vec3::from_array([matrix[0][0], matrix[0][1], matrix[0][2]]),
             basis.forward,
@@ -539,7 +537,7 @@ mod tests {
         let matrix = angle_matrix(angles);
         let inverse = angle_imatrix(angles);
 
-        // En `AngleMatrix` las columnas son (forward, -right, up).
+        // In `AngleMatrix` the columns are (forward, -right, up).
         assert_vec(
             Vec3::from_array([matrix[0][0], matrix[1][0], matrix[2][0]]),
             basis.forward,
@@ -553,7 +551,7 @@ mod tests {
             basis.up,
         );
 
-        // `AngleMatrix` es la transpuesta de `AngleIMatrix`.
+        // `AngleMatrix` is the transpose of `AngleIMatrix`.
         for row in 0..3 {
             for col in 0..3 {
                 assert_eq!(matrix[row][col], inverse[col][row]);
@@ -587,8 +585,8 @@ mod tests {
 
     #[test]
     fn vector_angles_reports_downward_pitch_as_345() {
-        // `VectorAngles` devuelve pitch en [0, 360): mirar hacia abajo con
-        // pitch 15 se expresa como 345, igual que en el original.
+        // `VectorAngles` returns pitch in [0, 360): looking down with pitch 15
+        // is expressed as 345, as in the original.
         let forward = angle_vectors(Vec3::new(15.0, 123.0, 0.0)).forward;
         let recovered = vector_angles(forward);
         assert_vec(recovered, Vec3::new(345.0, 123.0, 0.0));
