@@ -30,7 +30,7 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 | Workspace Rust | compila (`cargo check --workspace`) | 9 crates vacíos; edición 2024; `hl-bin` es un stub que sale con código 1 |
 | Formatos (`hl-formats`) | vacío | H4 |
 | Matemáticas (`hl-math`) | base portada | H5: `Vec3`, operadores, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix`, `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 13 tests |
-| Física (`hl-physics`) | núcleo puro portado | H5: `MoveVars` HL, `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravedad (completa/correcta/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`. 15 tests. Falta el trait de trazado y `PM_FlyMove`/`PM_WalkMove` |
+| Física (`hl-physics`) | núcleo puro portado | H5: `MoveVars` HL, `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravedad (completa/correcta/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, trait `TraceWorld` y `PM_FlyMove` con `add_to_touched`. 20 tests. Falta `PM_WalkMove`, escaleras y agua |
 | Red (`hl-net`) | vacío | H11 |
 | Juego (`hl-game`) | vacío | H7 |
 | Motor (`hl-engine`) | vacío | H6 |

@@ -432,6 +432,239 @@ pub fn drop_punch_angle(punchangle: Vec3, frametime: f32) -> Vec3 {
     direction * len
 }
 
+/// `MOVETYPE_WALK` del motor.
+pub const MOVETYPE_WALK: i32 = 3;
+
+/// `MAX_CLIP_PLANES` del original.
+pub const MAX_CLIP_PLANES: usize = 5;
+
+/// `PM_NORMAL`: trazado ordinario contra el mundo y las entidades sólidas.
+pub const PM_NORMAL: i32 = 0x0000_0000;
+
+/// Resultado de un trazado de jugador (`pmtrace_t` en el original).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TraceResult {
+    /// El trazado empezó y terminó dentro de un sólido.
+    pub all_solid: bool,
+    /// El punto de partida estaba dentro de un sólido.
+    pub start_solid: bool,
+    /// Fracción del recorrido completada, en `[0, 1]`.
+    pub fraction: f32,
+    /// Posición final del trazado.
+    pub end_pos: Vec3,
+    /// Normal del plano golpeado.
+    pub plane_normal: Vec3,
+    /// Grupo de impacto (solo modelos de estudio).
+    pub hit_group: i32,
+    /// Índice de la entidad golpeada, `-1` si es el mundo.
+    pub ent: i32,
+    /// Velocidad de impacto que se guarda al añadir el toque.
+    pub delta_velocity: Vec3,
+}
+
+impl Default for TraceResult {
+    fn default() -> Self {
+        Self {
+            all_solid: false,
+            start_solid: false,
+            fraction: 1.0,
+            end_pos: Vec3::ZERO,
+            plane_normal: Vec3::ZERO,
+            hit_group: 0,
+            ent: -1,
+            delta_velocity: Vec3::ZERO,
+        }
+    }
+}
+
+/// Fuente de trazados contra el mundo y las entidades.
+///
+/// En el original estas operaciones viven en `playermove_t`; separarlas en un
+/// trait permite probar la física sin motor y sustituir el trazado real por
+/// uno de prueba.
+pub trait TraceWorld {
+    /// Equivalente a `PM_PlayerTrace(start, end, flags, ignore_ent)`.
+    fn player_trace(&mut self, start: Vec3, end: Vec3, flags: i32, ignore_ent: i32) -> TraceResult;
+}
+
+/// Estado mutable de `PM_FlyMove`.
+pub struct FlyMoveState<'a> {
+    pub origin: Vec3,
+    pub velocity: Vec3,
+    pub frametime: f32,
+    /// `movetype` del jugador.
+    pub movetype: i32,
+    /// `true` si `onground != -1`.
+    pub on_ground: bool,
+    /// Multiplicador de fricción del jugador (`pmove->friction`), no la
+    /// fricción global de `movevars`.
+    pub player_friction: f32,
+    /// Rebote global (`movevars.bounce`).
+    pub bounce: f32,
+    /// Lista de toques, con deduplicación por entidad.
+    pub touched: &'a mut Vec<TraceResult>,
+}
+
+/// Resultado de `PM_FlyMove`: estado actualizado y máscara de bloqueo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlyMoveResult {
+    pub origin: Vec3,
+    pub velocity: Vec3,
+    /// `1` = suelo, `2` = pared/escalón; pueden combinarse.
+    pub blocked: i32,
+}
+
+/// Añade un toque si la entidad no estaba ya en la lista, como
+/// `PM_AddToTouched`.
+pub fn add_to_touched(
+    touched: &mut Vec<TraceResult>,
+    mut trace: TraceResult,
+    impact_velocity: Vec3,
+) -> bool {
+    if touched.iter().any(|t| t.ent == trace.ent) {
+        return false;
+    }
+
+    trace.delta_velocity = impact_velocity;
+    touched.push(trace);
+    true
+}
+
+/// Movimiento sólido con deslizamiento por múltiples planos, como
+/// `PM_FlyMove`.
+///
+/// Reproduce el orden de operaciones del original, incluidos los cuatro
+/// rebotes máximos, el caso especial de un único plano en `MOVETYPE_WALK` y la
+/// parada en aristas. No modifica mecánicas.
+pub fn fly_move(state: &mut FlyMoveState<'_>, world: &mut impl TraceWorld) -> FlyMoveResult {
+    let numbumps = 4;
+    let mut blocked = 0;
+    let mut numplanes = 0usize;
+    let mut planes = [Vec3::ZERO; MAX_CLIP_PLANES];
+
+    let mut original_velocity = state.velocity;
+    let primal_velocity = state.velocity;
+    let mut velocity = state.velocity;
+
+    let mut all_fraction = 0.0;
+    let mut time_left = state.frametime;
+
+    for _ in 0..numbumps {
+        if velocity.x == 0.0 && velocity.y == 0.0 && velocity.z == 0.0 {
+            break;
+        }
+
+        let end = Vec3::new(
+            state.origin.x + time_left * velocity.x,
+            state.origin.y + time_left * velocity.y,
+            state.origin.z + time_left * velocity.z,
+        );
+
+        let trace = world.player_trace(state.origin, end, PM_NORMAL, -1);
+        all_fraction += trace.fraction;
+
+        if trace.all_solid {
+            velocity = Vec3::ZERO;
+            state.velocity = velocity;
+            return FlyMoveResult {
+                origin: state.origin,
+                velocity,
+                blocked: 4,
+            };
+        }
+
+        if trace.fraction > 0.0 {
+            state.origin = trace.end_pos;
+            original_velocity = velocity;
+            numplanes = 0;
+        }
+
+        if trace.fraction == 1.0 {
+            break;
+        }
+
+        add_to_touched(state.touched, trace, velocity);
+
+        if trace.plane_normal.z > 0.7 {
+            blocked |= 1;
+        }
+        if trace.plane_normal.z == 0.0 {
+            blocked |= 2;
+        }
+
+        time_left -= time_left * trace.fraction;
+
+        if numplanes >= MAX_CLIP_PLANES {
+            velocity = Vec3::ZERO;
+            break;
+        }
+
+        planes[numplanes] = trace.plane_normal;
+        numplanes += 1;
+
+        if numplanes == 1
+            && state.movetype == MOVETYPE_WALK
+            && (!state.on_ground || state.player_friction != 1.0)
+        {
+            let plane = planes[0];
+            let new_velocity = if plane.z > 0.7 {
+                clip_velocity(original_velocity, plane, 1.0).velocity
+            } else {
+                let overbounce = 1.0 + state.bounce * (1.0 - state.player_friction);
+                clip_velocity(original_velocity, plane, overbounce).velocity
+            };
+            velocity = new_velocity;
+            original_velocity = new_velocity;
+        } else {
+            // Busca un plano contra el que la velocidad no penetre.
+            let mut clipped = None;
+            for i in 0..numplanes {
+                let candidate = clip_velocity(original_velocity, planes[i], 1.0).velocity;
+                let mut ok = true;
+                for (j, plane) in planes.iter().enumerate().take(numplanes) {
+                    if j != i && candidate.dot(*plane) < 0.0 {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    clipped = Some(candidate);
+                    break;
+                }
+            }
+
+            match clipped {
+                Some(candidate) => velocity = candidate,
+                None => {
+                    if numplanes != 2 {
+                        velocity = Vec3::ZERO;
+                        break;
+                    }
+                    let dir = planes[0].cross(planes[1]);
+                    let d = dir.dot(velocity);
+                    velocity = dir * d;
+                }
+            }
+
+            if velocity.dot(primal_velocity) <= 0.0 {
+                velocity = Vec3::ZERO;
+                break;
+            }
+        }
+    }
+
+    if all_fraction == 0.0 {
+        velocity = Vec3::ZERO;
+    }
+
+    state.velocity = velocity;
+    FlyMoveResult {
+        origin: state.origin,
+        velocity,
+        blocked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,5 +848,192 @@ mod tests {
     fn drop_punch_angle_decays_linearly() {
         let result = drop_punch_angle(Vec3::new(10.0, 0.0, 0.0), 0.1);
         assert_vec(result, Vec3::new(8.5, 0.0, 0.0));
+    }
+
+    /// Mundo de prueba que devuelve siempre el mismo plano y fracción.
+    struct PlaneWorld {
+        normal: Vec3,
+        fraction: f32,
+        all_solid: bool,
+        ent: i32,
+    }
+
+    impl PlaneWorld {
+        fn empty() -> Self {
+            Self {
+                normal: Vec3::ZERO,
+                fraction: 1.0,
+                all_solid: false,
+                ent: -1,
+            }
+        }
+
+        fn plane(normal: Vec3, fraction: f32, ent: i32) -> Self {
+            Self {
+                normal,
+                fraction,
+                all_solid: false,
+                ent,
+            }
+        }
+
+        fn solid() -> Self {
+            Self {
+                normal: Vec3::ZERO,
+                fraction: 0.0,
+                all_solid: true,
+                ent: -1,
+            }
+        }
+    }
+
+    impl TraceWorld for PlaneWorld {
+        fn player_trace(
+            &mut self,
+            start: Vec3,
+            end: Vec3,
+            _flags: i32,
+            _ignore_ent: i32,
+        ) -> TraceResult {
+            if self.all_solid {
+                return TraceResult {
+                    all_solid: true,
+                    start_solid: true,
+                    fraction: 0.0,
+                    end_pos: start,
+                    ent: self.ent,
+                    ..TraceResult::default()
+                };
+            }
+
+            if self.fraction >= 1.0 {
+                return TraceResult {
+                    fraction: 1.0,
+                    end_pos: end,
+                    ent: self.ent,
+                    ..TraceResult::default()
+                };
+            }
+
+            TraceResult {
+                fraction: self.fraction,
+                end_pos: start + (end - start) * self.fraction,
+                plane_normal: self.normal,
+                ent: self.ent,
+                ..TraceResult::default()
+            }
+        }
+    }
+
+    #[test]
+    fn fly_move_in_empty_space_travels_full_distance() {
+        let mut world = PlaneWorld::empty();
+        let mut touched = Vec::new();
+        let mut state = FlyMoveState {
+            origin: Vec3::ZERO,
+            velocity: Vec3::new(100.0, 20.0, 0.0),
+            frametime: 0.1,
+            movetype: MOVETYPE_WALK,
+            on_ground: true,
+            player_friction: 1.0,
+            bounce: 1.0,
+            touched: &mut touched,
+        };
+
+        let result = fly_move(&mut state, &mut world);
+        assert_vec(result.origin, Vec3::new(10.0, 2.0, 0.0));
+        assert_vec(result.velocity, Vec3::new(100.0, 20.0, 0.0));
+        assert_eq!(result.blocked, 0);
+        assert!(touched.is_empty());
+    }
+
+    #[test]
+    fn fly_move_stops_against_wall_and_registers_touch() {
+        let mut world = PlaneWorld::plane(Vec3::new(1.0, 0.0, 0.0), 0.5, 1);
+        let mut touched = Vec::new();
+        let mut state = FlyMoveState {
+            origin: Vec3::ZERO,
+            velocity: Vec3::new(100.0, 0.0, 0.0),
+            frametime: 0.1,
+            movetype: MOVETYPE_WALK,
+            on_ground: true,
+            player_friction: 1.0,
+            bounce: 1.0,
+            touched: &mut touched,
+        };
+
+        let result = fly_move(&mut state, &mut world);
+        assert_vec(result.origin, Vec3::new(5.0, 0.0, 0.0));
+        assert_vec(result.velocity, Vec3::ZERO);
+        assert_eq!(result.blocked, 2);
+        assert_eq!(touched.len(), 1);
+        assert_eq!(touched[0].ent, 1);
+        assert_vec(touched[0].delta_velocity, Vec3::new(100.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn fly_move_reports_floor_block_and_slides() {
+        let mut world = PlaneWorld::plane(Vec3::new(0.0, 0.0, 1.0), 0.5, 1);
+        let mut touched = Vec::new();
+        let mut state = FlyMoveState {
+            origin: Vec3::ZERO,
+            velocity: Vec3::new(10.0, 0.0, -10.0),
+            frametime: 0.1,
+            movetype: MOVETYPE_WALK,
+            on_ground: false,
+            player_friction: 1.0,
+            bounce: 1.0,
+            touched: &mut touched,
+        };
+
+        let result = fly_move(&mut state, &mut world);
+        assert_eq!(result.blocked & 1, 1);
+        assert!((result.velocity.z - 0.0).abs() < EPS);
+        assert!((result.velocity.x - 10.0).abs() < EPS);
+    }
+
+    #[test]
+    fn fly_move_trapped_in_solid_returns_four() {
+        let mut world = PlaneWorld::solid();
+        let mut touched = Vec::new();
+        let start = Vec3::new(64.0, 32.0, 16.0);
+        let mut state = FlyMoveState {
+            origin: start,
+            velocity: Vec3::new(100.0, 0.0, 0.0),
+            frametime: 0.1,
+            movetype: MOVETYPE_WALK,
+            on_ground: true,
+            player_friction: 1.0,
+            bounce: 1.0,
+            touched: &mut touched,
+        };
+
+        let result = fly_move(&mut state, &mut world);
+        assert_eq!(result.blocked, 4);
+        assert_vec(result.origin, start);
+        assert_vec(result.velocity, Vec3::ZERO);
+        assert!(touched.is_empty());
+    }
+
+    #[test]
+    fn add_to_touched_deduplicates_by_entity() {
+        let mut touched = Vec::new();
+        let trace = TraceResult {
+            ent: 7,
+            ..TraceResult::default()
+        };
+
+        assert!(add_to_touched(
+            &mut touched,
+            trace,
+            Vec3::new(1.0, 0.0, 0.0)
+        ));
+        assert!(!add_to_touched(
+            &mut touched,
+            trace,
+            Vec3::new(2.0, 0.0, 0.0)
+        ));
+        assert_eq!(touched.len(), 1);
+        assert_vec(touched[0].delta_velocity, Vec3::new(1.0, 0.0, 0.0));
     }
 }
