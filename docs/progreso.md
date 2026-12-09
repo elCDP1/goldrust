@@ -14,8 +14,8 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 | H1. Base C/C++ jugable | **hecho (x86_64)**; MSVC x86 pendiente | `docs/fase1.md`: Xash3D + hlsdk-portable arrancan `c1a0`, movimiento, disparo, guardado/carga |
 | H2. Línea base del oráculo | pendiente | — |
 | H3. Diferencias catalogadas | pendiente | — |
-| H4. `hl-formats` | pendiente | — |
-| H5. `hl-math` + `hl-physics` | **en curso** | `hl-math` cerrado (13 tests) y núcleo puro de `pm_shared` en `hl-physics` (15 tests); falta el trazado (`PM_FlyMove`/`PM_WalkMove`) |
+| H4. `hl-formats` | **en curso** | BSP v30, WAD3, PAK, SPR (v1/v2) y WAV con tests unitarios y verificación sobre los 125 mapas, 9 WAD, 384 sprites y 2542 sonidos de `assets/`. Faltan MDL y DEM |
+| H5. `hl-math` + `hl-physics` | **en curso** | `hl-math` cerrado (14 tests) y núcleo puro de `pm_shared` (20 tests), incluido `PM_FlyMove`; falta `PM_WalkMove`, escaleras y agua |
 | H6. `hl-engine` | pendiente | — |
 | H7. `hl-game` | pendiente | — |
 | H8. `hl-render` | pendiente | — |
@@ -28,8 +28,8 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 | Componente | Estado | Notas |
 |---|---|---|
 | Workspace Rust | compila (`cargo check --workspace`) | 9 crates vacíos; edición 2024; `hl-bin` es un stub que sale con código 1 |
-| Formatos (`hl-formats`) | vacío | H4 |
-| Matemáticas (`hl-math`) | base portada | H5: `Vec3`, operadores, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix`, `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 13 tests |
+| Formatos (`hl-formats`) | BSP30, WAD3, PAK, SPR y WAV | H4: lectura validada (nunca pánico con ficheros truncados), `Reader` con límites y `tests/assets_smoke.rs`. Falta MDL y DEM |
+| Matemáticas (`hl-math`) | base portada | H5: `Vec3`, operadores, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transpuestas entre sí, como el original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
 | Física (`hl-physics`) | núcleo puro portado | H5: `MoveVars` HL, `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravedad (completa/correcta/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, trait `TraceWorld` y `PM_FlyMove` con `add_to_touched`. 20 tests. Falta `PM_WalkMove`, escaleras y agua |
 | Red (`hl-net`) | vacío | H11 |
 | Juego (`hl-game`) | vacío | H7 |
@@ -64,9 +64,23 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 - El directorio `rust/` de Fase 1 quedó obsoleto: el workspace vive en la raíz
   (`crates/`). Ver ADR-009.
 
+## Hallazgos de formato (H4, verificados con los assets)
+
+- **Sprite v2**: el `boundingradius` en disco es un `float` (45.254833 en
+  `glow01.spr`, 11.313708 en `bubble.spr`), aunque Xash3D lo declare `int32_t`.
+  La cabecera v2 **no** tiene `beamlength` (son 40 bytes); la v1 sí (36 bytes).
+- **BSP**: algunas texturas embebidas tienen desplazamientos de mip a cero; el
+  motor regenera esos niveles. `Bsp::mip_pixels` devuelve `Ok(None)` en ese caso.
+- **Entidades BSP**: `c1a3d.bsp` incluye bytes Latin-1 no UTF-8. El lump se
+  expone en crudo (`entities_bytes`) y como texto con sustitución (`entities`).
+- **WAD3**: `halflife.wad` contiene texturas de 320x160 (`C2A1_W1`), así que el
+  límite no es 256x256; se valida que los cuatro mips caben en el lump.
+- **WAV**: se leen `fmt `, `data` y `cue `; los bucles de GoldSrc usan los dos
+  primeros puntos `cue ` como inicio y fin.
+
 ## Próximo paso
 
-H5 (continuación): añadir el trait de trazado (`PM_PlayerTrace`/`PM_TestPlayerPosition`)
-y portar `PM_FlyMove`, `PM_WalkMove`, escaleras y agua con tests. La paridad
-numérica de estas funciones queda pendiente de la línea base del oráculo (H2),
-que necesita el build MSVC x86 y trazas deterministas del original.
+H4 (continuación): parser de MDL (studio v10: cabecera, huesos, secuencias,
+bodyparts y texturas) y de DEM. Después, H5: `PM_WalkMove`, escaleras y agua.
+La paridad numérica de la física queda pendiente de la línea base del oráculo
+(H2), que necesita el build MSVC x86 y trazas deterministas del original.

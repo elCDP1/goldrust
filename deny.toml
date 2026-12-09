@@ -32,6 +32,9 @@ confidence-threshold = 0.9
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Las dependencias entre crates del workspace usan `path` sin versión.
+# `cargo-deny` las marca como wildcard; se permiten solo si son rutas locales.
+allow-wildcard-paths = true
 deny = [
     # Nada de runtimes/telemetría de Steam (regla del proyecto)
     { name = "steamworks" },
