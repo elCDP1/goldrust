@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/hl-formats",
+    "crates/hl-math",
+    "crates/hl-physics",
+    "crates/hl-net",
+    "crates/hl-game",
+    "crates/hl-engine",
+    "crates/hl-render",
+    "crates/hl-ffi",
+    "crates/hl-bin",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+authors = ["goldrust contributors"]
+publish = false
+
+# Las dependencias entre crates se declararán cuando cada módulo tenga API
+# (H4+). No se fijan aquí para evitar dependencias sin usar.
+
+# Perfiles: sin fast-math (Rust no lo tiene) y con debuginfo en release
+# para poder perfilar con flamegraph.
+[profile.release]
+debug = 1
+lto = "thin"
+
+[profile.bench]
+debug = 1

@@ -1,0 +1,11 @@
+[package]
+name = "hl-formats"
+description = "Parsers y escritores de formatos GoldSrc: BSP v30, WAD3, MDL, SPR, PAK, WAV, DEM."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,18 +1,11 @@
-# rust/
+# rust/ — legado de Fase 1
 
-Workspace Cargo del proyecto nuevo (Fase 4). Estructura prevista:
+Este directorio contenía la estructura **prevista** del workspace durante la
+Fase 1. Ya no se usa: el workspace Cargo vive en la **raíz del repositorio**
+(`Cargo.toml` + `crates/`), según ADR-009 en `docs/decisiones.md`.
 
-```
-crates/
-  hl-formats/    BSP v30, WAD3, MDL (Studio), SPR, PAK, DEM, WAV, TGA/BMP
-  hl-math/       vec3, matrices, ángulos (semántica float exacta)
-  hl-physics/    port de pm_shared + colisiones por hulls
-  hl-net/        protocolo, deltas, compresión, netchan
-  hl-game/       entidades, armas, NPC
-  hl-engine-ffi/ capa C ABI (cbindgen/bindgen) durante la transición
-  hl-render/     renderizado (última fase, sin cambios visuales)
-fuzz/            cargo-fuzz sobre los parsers
-benches/         criterion
-```
+No añadir código aquí. Para la estructura real:
 
-Estado: pendiente (Fase 4). No se crea aún para no fijar APIs prematuras.
+- `Cargo.toml` de la raíz;
+- `crates/hl-{formats,math,physics,net,game,engine,render,ffi,bin}/`;
+- reglas en `AGENTS.md`, proceso en `WORKFLOW.md`.

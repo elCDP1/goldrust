@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Hook pre-push: batería de comprobaciones antes de subir.
+#
+# En H0 la suite de paridad aún no existe; se omite con un aviso explícito.
+# A partir de H2/H3, cuando `parity/escenarios/` tenga contenido, se ejecuta.
+#
+# Activar con: git config core.hooksPath .githooks
+#
+# Nota: este hook es una red de seguridad para el usuario. El agente no hace
+# push (regla de AGENTS.md).
+
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "pre-push: cargo fmt --check"
+cargo fmt --all -- --check
+
+echo "pre-push: cargo clippy"
+cargo clippy --workspace --all-targets -- -D warnings
+
+if command -v cargo-nextest >/dev/null 2>&1; then
+    echo "pre-push: cargo nextest"
+    cargo nextest run --workspace
+else
+    echo "pre-push: cargo-nextest no instalado; usando cargo test"
+    cargo test --workspace
+fi
+
+if [ -d parity/escenarios ] && [ -n "$(ls -A parity/escenarios 2>/dev/null || true)" ]; then
+    echo "pre-push: suite de paridad"
+    bash parity/run_parity.sh
+else
+    echo "pre-push: paridad omitida (sin escenarios todavía; ver WORKFLOW.md §3.5)."
+fi

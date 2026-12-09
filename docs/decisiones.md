@@ -168,3 +168,54 @@ no son reproducibles.
 referencia versionado en `parity/configs/` y arrancarán con `-nowriteconfig`, de
 modo que el estado del usuario no contamine las trazas. Los saves personales no
 se usarán.
+
+---
+
+## ADR-009 — Workspace Rust en la raíz (`crates/`), no en `rust/`
+
+**Fecha:** 2026-12-09
+**Estado:** aceptada; sustituye la parte de ADR-005 relativa a `rust/`
+
+**Contexto.** ADR-005 mantuvo la raíz del repo como raíz del proyecto, pero el
+workspace Cargo se había previsto dentro de `rust/`. El prompt de gobierno
+(H0) define la estructura con `Cargo.toml` en la raíz y `crates/hl-*`. Mantener
+`rust/` duplicaría manifiestos y confundiría a los agentes.
+
+**Decisión.** El workspace vive en la raíz:
+
+- `Cargo.toml` (workspace, `resolver = "3"`, edición 2024) en la raíz;
+- crates en `crates/hl-{formats,math,physics,net,game,engine,render,ffi,bin}`;
+- `rust-toolchain.toml`, `deny.toml` y `justfile` en la raíz.
+
+El contenido de `rust/` queda como legado de Fase 1 y no se usa ni se amplía.
+
+**Alternativas.** Mantener `rust/` como workspace y dejar la raíz solo para docs
+(descartada: más profundidad, rutas dobles, choque con `vendor/` y `asssets/`).
+
+**Consecuencias.** Hay que actualizar README y enlaces; `cargo` se ejecuta siempre
+desde la raíz del repo.
+
+---
+
+## ADR-010 — El agente automatiza la captura del oráculo
+
+**Fecha:** 2026-12-09
+**Estado:** aceptada
+
+**Contexto.** La paridad necesita trazas del Half-Life original de Steam y del
+build MSVC x86. El usuario prefiere no tener que grabar a mano y solo aporta los
+assets comprados.
+
+**Decisión.** El agente se encarga de:
+
+- configurar REA/Ghidra y el build MSVC x86 cuando haga falta;
+- automatizar la captura de trazas con escenarios e inputs deterministas;
+- documentar el procedimiento en `traces/FORMAT.md` y `parity/README.md`.
+
+El usuario solo aporta la copia local de los assets (Steam AppID 70) y decide
+sobre las cuestiones que requieren confirmación (licencias, mecánicas,
+operaciones destructivas).
+
+**Consecuencias.** El agente puede instalar herramientas y descargar binarios de
+desarrollo mientras haya espacio en disco, pero no assets de Valve. Toda
+herramienta nueva se documenta en `AGENTS.md` §4 y se audita su licencia.

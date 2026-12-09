@@ -1,0 +1,13 @@
+[package]
+name = "hl-bin"
+description = "Binario final hl-rs: arranque directo al juego, sin intros ni Steam."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+# En H0 no hay dependencias: el binario es un stub. `hl-bin` enlazará los
+# demás crates cuando exista el motor (H6+).
