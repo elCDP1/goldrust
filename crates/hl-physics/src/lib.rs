@@ -1,22 +1,41 @@
 //! GoldSrc player physics core, ported from `pm_shared`.
 //!
-//! Units ported so far:
+//! Ported units:
 //!
 //! - pure functions that do not need the world: velocity validation, clipping
 //!   against planes, friction, ground and air acceleration, gravity, the
-//!   bunny-jump cap, the duck spline and camera roll;
+//!   bunny-jump cap, the duck spline and camera roll ([`lib`]);
 //! - `PM_FlyMove` over the [`TraceWorld`] trait;
-//! - `PM_RecursiveHullCheck` and `PM_HullPointContents` over BSP clip nodes
-//!   ([`hull`]);
+//! - `PM_RecursiveHullCheck` and `PM_HullPointContents` over BSP clip nodes,
+//!   plus the six-plane box hull ([`hull`]);
+//! - all four collision hulls of a BSP model, with hull 0 built from the node
+//!   lump as `Mod_MakeHull0` does ([`bsp`]);
+//! - `PM_PlayerTraceExt`, `PM_TestPlayerPosition`, `PM_PointContents` and
+//!   `PM_TraceModel`: world plus bounding-box and brush entities, rotated brush
+//!   models, entity ignore and trace flags ([`collision`]);
 //! - `PM_WalkMove` with stair stepping ([`walk`]);
 //! - `PM_InWater`, `PM_CheckWater` and `PM_WaterMove` ([`water`]);
-//! - a trace world built from a real BSP collision hull ([`bsp`]).
+//! - `PM_CatagorizePosition` ([`position`]);
+//! - `PM_Ladder` and `PM_LadderMove` ([`ladder`]);
+//! - `PM_Duck`, `PM_UnDuck`, `PM_FixPlayerCrouchStuck` and `PM_ReduceTimers`
+//!   ([`duck`]);
+//! - `PM_PlayerMove`, `PM_Jump`, `PM_AirMove`, `PM_Friction`, the water jump
+//!   and the movement-type dispatch ([`player_move`]).
 //!
-//! Ladders, water movement, ducking state and step sounds are not ported yet.
+//! Known limits, stated so they are not mistaken for parity:
 //!
-//! Behaviour references: `pm_shared.c` from hlsdk-portable and `pm_shared`
-//! from Xash3D FWGS. The `MoveVars` defaults are Half-Life 1 values
-//! (`sv_gravity 800`, `sv_friction 4`, and so on).
+//! - `PM_CheckStuck` and its 54-offset nudge table are not ported, so a player
+//!   spawned or teleported into a solid is not pushed out.
+//! - Studio-model hitboxes (`PM_HullForStudio`) trace as bounding boxes.
+//! - `SOLID_CUSTOM` entity sweeps are skipped; they need engine callbacks.
+//! - Step sounds, water sounds, landing sounds, particles and `PM_StuckTouch`
+//!   belong to the engine and game layers, not to this crate.
+//! - No numeric comparison with the original exists yet: the unit tests and
+//!   the real-map tests prove the code paths, not float parity.
+//!
+//! Behaviour references: `pm_shared.c` from hlsdk-portable and
+//! `pm_trace.c`/`pm_shared` from Xash3D FWGS. The `MoveVars` defaults are
+//! Half-Life 1 values (`sv_gravity 800`, `sv_friction 4`, and so on).
 //!
 //! No `unsafe` is used and no mechanic is changed: formulas and operation
 //! order reproduce the original, including its rounding.
@@ -24,12 +43,24 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod bsp;
+pub mod collision;
+pub mod duck;
 pub mod hull;
+pub mod ladder;
+pub mod player_move;
+pub mod position;
+pub mod state;
 pub mod walk;
 pub mod water;
 
-pub use bsp::BspWorld;
+pub use bsp::{BspModel, BspWorld};
+pub use collision::{CollisionWorld, PhysEntity};
+pub use duck::{duck, reduce_timers, unduck};
 pub use hull::{Hull, HullClipNode, HullPlane};
+pub use ladder::{LadderMoveParams, LadderWorld, ladder_move};
+pub use player_move::{MoveParams, MoveReport, player_move};
+pub use position::categorize_position;
+pub use state::{MoveWorld, PlayerState, Usercmd};
 pub use walk::{WalkMoveParams, WalkMoveResult, WalkMoveState, walk_move};
 pub use water::{
     CheckWaterParams, WaterCheck, WaterMoveParams, WaterMoveResult, WaterMoveState, check_water,
@@ -512,6 +543,16 @@ pub trait TraceWorld {
     /// special volumes reports empty space for both.
     fn point_contents(&mut self, _point: Vec3) -> (i32, i32) {
         (crate::hull::CONTENTS_EMPTY, crate::hull::CONTENTS_EMPTY)
+    }
+}
+
+impl<T: TraceWorld + ?Sized> TraceWorld for &mut T {
+    fn player_trace(&mut self, start: Vec3, end: Vec3, flags: i32, ignore_ent: i32) -> TraceResult {
+        (**self).player_trace(start, end, flags, ignore_ent)
+    }
+
+    fn point_contents(&mut self, point: Vec3) -> (i32, i32) {
+        (**self).point_contents(point)
     }
 }
 

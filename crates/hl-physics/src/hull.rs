@@ -45,6 +45,11 @@ pub const CONTENTS_CURRENT_DOWN: i32 = -14;
 /// Lowest value that still counts as water (`CONTENTS_TRANSLUCENT`).
 pub const CONTENTS_TRANSLUCENT: i32 = -15;
 
+/// No custom contents (`CONTENTS_NONE` in `world.h`).
+pub const CONTENTS_NONE: i32 = 0;
+/// Ladder brush contents (`CONTENTS_LADDER`).
+pub const CONTENTS_LADDER: i32 = -16;
+
 /// Distance kept from a plane at a split (`DIST_EPSILON`).
 pub const DIST_EPSILON: f32 = 0.03125;
 
@@ -153,11 +158,25 @@ impl Hull {
         Self::new(planes, clip_nodes, 0)
     }
 
+    /// `true` when the model has no tree for this hull.
+    ///
+    /// `Mod_SetupHull` leaves such a hull with no planes, and
+    /// `PM_RecursiveHullCheck` treats it as open space.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.clip_nodes.is_empty() || self.planes.is_empty()
+    }
+
     /// Contents at a point, given a starting node (`PM_HullPointContents`).
     ///
     /// An out-of-range node index returns [`CONTENTS_SOLID`], so corrupt data
-    /// stops the player instead of reading outside the table.
+    /// stops the player instead of reading outside the table. An empty hull
+    /// has no contents, like the original.
     pub fn point_contents(&self, mut node: i32, point: Vec3) -> i32 {
+        if self.is_empty() {
+            return CONTENTS_EMPTY;
+        }
+
         while node >= 0 {
             let Some(clip) = self.clip_nodes.get(node as usize) else {
                 return CONTENTS_SOLID;
@@ -174,11 +193,15 @@ impl Hull {
     /// Traces a line from `start` to `end` through the hull.
     pub fn trace(&self, start: Vec3, end: Vec3) -> TraceResult {
         let mut trace = TraceResult {
-            all_solid: true,
+            all_solid: !self.is_empty(),
             end_pos: end,
             fraction: 1.0,
             ..TraceResult::default()
         };
+
+        if self.is_empty() {
+            return trace;
+        }
 
         self.recursive_hull_check(self.first_clip_node, 0.0, 1.0, start, end, &mut trace);
         trace
