@@ -280,10 +280,16 @@ pub fn angle_vectors_transpose(angles: Vec3) -> Basis {
     }
 }
 
-/// Matriz 3x4 en el orden de `AngleMatrix` (filas y columna de traslación).
+/// Matriz 3x4 en el orden del motor (nueve coeficientes y columna de
+/// traslación).
 pub type Matrix3x4 = [[f32; 4]; 3];
 
 /// Equivalente a `AngleMatrix`.
+///
+/// Reproduce el orden de escritura del original: las **columnas** son
+/// `(forward, -right, up)` y la cuarta columna es la traslación. El original
+/// escribe `matrix[0][0]`, `matrix[1][0]`, `matrix[2][0]` para forward, así que
+/// esta matriz es la transpuesta de `angle_imatrix`.
 pub fn angle_matrix(angles: Vec3) -> Matrix3x4 {
     let angle = angles[YAW] * (core::f32::consts::PI * 2.0 / 360.0);
     let sy = angle.sin();
@@ -298,23 +304,25 @@ pub fn angle_matrix(angles: Vec3) -> Matrix3x4 {
     let cr = angle.cos();
 
     [
-        [cp * cy, cp * sy, -sp, 0.0],
         [
+            cp * cy,
             sr * sp * cy + cr * -sy,
-            sr * sp * sy + cr * cy,
-            sr * cp,
+            cr * sp * cy + -sr * -sy,
             0.0,
         ],
         [
-            cr * sp * cy + -sr * -sy,
+            cp * sy,
+            sr * sp * sy + cr * cy,
             cr * sp * sy + -sr * cy,
-            cr * cp,
             0.0,
         ],
+        [-sp, sr * cp, cr * cp, 0.0],
     ]
 }
 
 /// Equivalente a `AngleIMatrix`.
+///
+/// Las **filas** son `(forward, -right, up)`, como en el original.
 pub fn angle_imatrix(angles: Vec3) -> Matrix3x4 {
     let angle = angles[YAW] * (core::f32::consts::PI * 2.0 / 360.0);
     let sy = angle.sin();
@@ -504,12 +512,12 @@ mod tests {
     }
 
     #[test]
-    fn angle_matrix_rows_match_vectors() {
+    fn angle_imatrix_rows_match_vectors() {
         let angles = Vec3::new(20.0, 35.0, 10.0);
         let basis = angle_vectors(angles);
-        let matrix = angle_matrix(angles);
+        let matrix = angle_imatrix(angles);
 
-        // En `AngleMatrix` las filas son (forward, -right, up).
+        // En `AngleIMatrix` las filas son (forward, -right, up).
         assert_vec(
             Vec3::from_array([matrix[0][0], matrix[0][1], matrix[0][2]]),
             basis.forward,
@@ -522,6 +530,35 @@ mod tests {
             Vec3::from_array([matrix[2][0], matrix[2][1], matrix[2][2]]),
             basis.up,
         );
+    }
+
+    #[test]
+    fn angle_matrix_columns_match_vectors_and_is_transpose() {
+        let angles = Vec3::new(20.0, 35.0, 10.0);
+        let basis = angle_vectors(angles);
+        let matrix = angle_matrix(angles);
+        let inverse = angle_imatrix(angles);
+
+        // En `AngleMatrix` las columnas son (forward, -right, up).
+        assert_vec(
+            Vec3::from_array([matrix[0][0], matrix[1][0], matrix[2][0]]),
+            basis.forward,
+        );
+        assert_vec(
+            Vec3::from_array([matrix[0][1], matrix[1][1], matrix[2][1]]),
+            -basis.right,
+        );
+        assert_vec(
+            Vec3::from_array([matrix[0][2], matrix[1][2], matrix[2][2]]),
+            basis.up,
+        );
+
+        // `AngleMatrix` es la transpuesta de `AngleIMatrix`.
+        for row in 0..3 {
+            for col in 0..3 {
+                assert_eq!(matrix[row][col], inverse[col][row]);
+            }
+        }
     }
 
     #[test]
