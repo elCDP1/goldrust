@@ -10,7 +10,7 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 
 | Hito | Estado | Evidencia |
 |---|---|---|
-| H0. Estructura, gobierno y entorno | **cerrado** | `AGENTS.md`, `WORKFLOW.md`, workspace de 9 crates, `justfile`, hooks, `scripts/check-env.sh`, tag `checkpoint/h0-estructura-inicial` |
+| H0. Estructura, gobierno y entorno | **cerrado** | `AGENTS.md`, `WORKFLOW.md`, workspace de 9 crates, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` en `a7c6528`; corrección posterior en `a6ac6d7` |
 | H1. Base C/C++ jugable | **hecho (x86_64)**; MSVC x86 pendiente | `docs/fase1.md`: Xash3D + hlsdk-portable arrancan `c1a0`, movimiento, disparo, guardado/carga |
 | H2. Línea base del oráculo | pendiente | — |
 | H3. Diferencias catalogadas | pendiente | — |
