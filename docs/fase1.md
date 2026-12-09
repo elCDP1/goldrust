@@ -149,8 +149,9 @@ scripts\play.bat +map c1a0
 
 ## 6. Advertencias conocidas (no bloqueantes)
 
-- `SV_LoadProgs: couldn't get physics API`: el GameDLL portable no exporta la API
-  de física extendida de Xash3D; el motor usa la ruta GoldSrc. Esperado.
+- `SV_LoadProgs: couldn't get physics API`: el GameDLL no exporta la API de física
+  extendida de Xash3D. El juego funciona con la ruta GoldSrc; **pendiente** de
+  confirmar en Fase 2 si afecta a la paridad de movimiento.
 - `CL_LoadProgs: failed to get address of HUD_GetRenderInterface / HUD_ClipMoveToEntity /
   IN_ClientTouchEvent / HUD_GetSoundInterface / Voice_StartChannel`: extensiones
   opcionales de Xash3D que hlsdk-portable master no exporta; HUD y voces funcionan
