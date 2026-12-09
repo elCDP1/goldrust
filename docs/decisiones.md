@@ -288,5 +288,51 @@ vcpkg (another dependency manager for one library), building SDL2 from source
 **Consequences.** Verified output: `hl.dll` and `client.dll` (PE32 i386),
 `game_launch/xash3d.exe`, `engine/xash.dll`, `engine/xash_ded.dll` and
 `filesystem/filesystem_stdio.dll` (PE32 i386). The script rebuilds everything
-from a clean checkout; nothing is copied into the Steam installation. The
-per-tick trace hook is still missing (see `WORKSPACE.md` §8.3).
+from a clean checkout; nothing is copied into the Steam installation.
+
+---
+
+## ADR-013 — Oracle capture: opt-in hook on a copy of hlsdk-portable, replay comparison
+
+**Date:** 2026-12-09
+**State:** accepted (implementation path; supersedes the "missing hook" note)
+
+**Context.** The authoritative player step runs in the game library: the server
+calls `svgame.dllFuncs.pfnPM_Move(pmove, true)`, which is `PM_Move` from
+`pm_shared.c` (hlsdk-portable). Client prediction calls the same function with
+`server = false`. The Windows engine is a GUI subsystem binary and cannot be
+driven through stdin, so the capture had to move out of the trace-file guessing
+stage.
+
+**Decision.**
+
+- Add a small hook at the end of `PM_Move` in a **copy** of hlsdk-portable
+  (`patches/0001-oracle-pmove-trace.patch`, applied by
+  `scripts/oracle/patch_pm_shared.py`). `vendor/` is never edited.
+- The hook is off unless `GOLDRUST_ORACLE_PATH` is set, so the same build plays
+  normally. It records only `server = true` calls, so client prediction is not
+  duplicated.
+- It writes `traces/raw/<name>.oracle.csv`: start state, movevars, and per tick
+  the usercmd (msec, buttons, movement axes, command view angles) plus the
+  post-move state (origin, velocity, angles, ground, water, duck, movetype,
+  ladder, touched entities).
+- `hl-pmtrace import` writes the v1 reference trace; `hl-pmtrace replay` feeds
+  the **same usercmds** to the Rust step from the recorded start state. Input
+  timing on the oracle side is therefore irrelevant.
+- Capture runs the Linux x86_64 reference build under Xvfb with
+  `+host_framerate 0.05`; the server chops commands longer than 50 ms, so 50 ms
+  is the usable fixed tick.
+
+**Alternatives.** Driving the MSVC x86 client (needs a desktop and reliable
+window input; the Linux headless path is reproducible). Recording demos (no
+demo files and no per-tick `pmove` state). A standalone C movement harness
+(duplicates the BSP loader and the trace code, so it would test a copy, not the
+engine).
+
+**Consequences.** The traces are server-authoritative and reproducible. They
+come from the x86_64 reference build, not from MSVC x86, so low-order float
+differences are possible and must be reported as such; two scenarios already
+match within 0.01. The capture needs WSL, Xvfb and xdotool; the run swaps
+`assets/valve/dlls/hl_amd64.so` for the patched build and restores it on exit.
+Jump input through Xvfb did not reach the game (no `IN_JUMP` in any cmd), so the
+jump scenario is still uncaptured.

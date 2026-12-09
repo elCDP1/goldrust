@@ -1,4 +1,4 @@
-# goldrust — Half-Life (GoldSrc) to Rust with verified parity
+# goldrust — Half-Life (GoldSrc) to Rust, aiming at verified parity
 
 An incremental Rust reimplementation of the Half-Life 1 (GoldSrc) engine and
 game logic. The open-source base is **Xash3D FWGS** + **hlsdk-portable**. The
@@ -18,11 +18,11 @@ branches and quality gates in [`WORKFLOW.md`](WORKFLOW.md); live progress in
 | Phase | Description | State |
 |------|-------------|--------|
 | H0 | Structure, governance and environment | **done** (tag `checkpoint/h0-estructura-inicial`) |
-| H1 | Playable C/C++ reference base | **done on x86_64**; MSVC x86 pending (see `docs/fase1.md`) |
-| H2 | Oracle baseline (traces) | pending |
-| H3 | Parity harness and difference catalogue | pending |
+| H1 | Playable C/C++ reference base | **done** on x86_64 and with MSVC x86 (`scripts/build-reference-x86.ps1`) |
+| H2 | Oracle baseline (traces) | **in progress**: format, capture hook, replay and comparator work; `stand_still` and `walk_forward` pass within 0.01 on `c1a0`, more scenarios pending |
+| H3 | Difference catalogue | pending (first differences: sub-1e-6 lateral velocity drift while walking) |
 | H4 | `hl-formats` in Rust | **in progress** (BSP30, WAD3, PAK, SPR, WAV, MDL; DEM pending) |
-| H5 | `hl-math` + `hl-physics` in Rust | **in progress** (pure movement core and `PM_FlyMove`; walking, ladders and water pending) |
+| H5 | `hl-math` + `hl-physics` in Rust | **implemented, parity partially verified**: full player step, ladders, duck, entity collision; two scenarios match the oracle, the rest are unverified |
 | H6–H9 | Incremental migration to Rust | pending |
 | H10 | Bugs and optimisation | pending |
 | H11 | Multiplayer (optional) | pending |
@@ -45,7 +45,7 @@ goldrust/
   vendor/      # third-party repositories (submodules, read-only)
   assets/      # user's local valve/ copy      (git-ignored)
   analysis/    # REA/Ghidra output             (git-ignored)
-  traces/      # reference traces (CSV/JSON versioned; demos not)
+  traces/      # v1 traces (versioned); raw oracle captures (ignored)
   parity/      # parity harness and scenarios
   scripts/     # environment, asset and build scripts
   patches/     # project patches over vendor/

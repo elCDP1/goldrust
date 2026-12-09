@@ -21,7 +21,7 @@
 | Engine (`hl-engine`) | Empty crate |
 | Game (`hl-game`) | Empty crate |
 | Renderer (`hl-render`) | Empty crate |
-| Parity harness | Exists: 9 scenarios in `parity/escenarios/`, the `hl-pmtrace` runner and comparator, Rust traces in `traces/goldrust/`; every scenario is `blocked` because no oracle trace exists |
+| Parity harness | Works end to end: oracle capture, replay, comparator. `stand_still` and `walk_forward` on `c1a0` pass within 0.01; 7 scenarios are still `blocked` |
 | Oracle build (MSVC x86) | `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll` and `xash_ded.dll` build with MSVC x86 and are PE32 i386; no per-tick capture hook yet |
 | Playable reference build | Xash3D FWGS + hlsdk-portable on Linux x86_64 (Phase 1) |
 | CI | None configured |
@@ -341,16 +341,18 @@ wsl -d archlinux -- bash scripts/smoke-client-xvfb.sh c1a0
 
 ### 8.2 What does not exist
 
-- Oracle traces: no tool records per-tick `pmove` state from the original or
-  from the MSVC x86 build. This is the single remaining parity blocker.
+- Oracle traces for seven scenarios (jump, land, wall, strafe, backward, bunny
+  hop, crouch). Jump input through Xvfb did not reach the game: no `IN_JUMP`
+  appeared in any recorded cmd, so no jump trace is committed.
 - `parity/configs/` (clean reference `config.cfg`), required by ADR-008 before
-  a reference run counts.
+  a reference run counts. The current captures use the user's copied
+  `config.cfg` bindings for `+forward`/`+duck`.
 - Water, ladder and crouch-under-ceiling scenarios that need a chosen spot on
   a map (the runner accepts `spawn x y z`, the spots are not selected yet).
 - Fuzzing targets, benchmarks, Miri runs, sanitizer runs.
 - CI.
 
-### 8.3 Parity infrastructure (format defined, oracle capture blocked)
+### 8.3 Parity infrastructure (format, capture and comparison)
 
 `traces/FORMAT.md` (v1) defines a CSV trace with a `# key=value` metadata
 header and one row per tick: `tick`, origin, velocity, angles, `buttons`,
@@ -362,22 +364,55 @@ unknown — never silently accepted.
 - `parity/escenarios/*.scn`: 9 deterministic scenarios (stand, walk both ways,
   strafe, jump, land, wall, bunny hop, crouch). Input is a tick range plus
   actions, never wall-clock time.
-- `hl-physics/src/bin/hl-pmtrace.rs`: `run` plays a scenario on a real map and
-  writes `traces/goldrust/<scenario>.csv`; `compare` diffs two traces with the
-  format's tolerance rules.
+- `hl-physics/src/bin/hl-pmtrace.rs`: `run` plays a scenario on a real map,
+  `import` formats an oracle capture as a v1 reference trace, `replay` feeds
+  the oracle's usercmds to the Rust step, and `compare` diffs two traces with
+  the format's tolerance rules. The derived `checksum` counts bit-level drift
+  but does not fail the tolerance check.
 - `parity/run_parity.sh`: runs every scenario and prints `passed`, `failed`,
   `blocked` or `skipped`; it exits 1 unless every scenario is `passed`.
 
-What is missing is the oracle side: a per-tick capture from the reference
-engine. The MSVC x86 build now exists, but nothing in the engine or game code
-emits `pmove` state to a file, and the built `xash3d.exe` is a GUI-subsystem
-binary whose console cannot be scripted through a stdin pipe. The needed
-decision (a capture hook applied from `patches/`, or a replay tool that feeds
-recorded usercmds) must be agreed and recorded as an ADR before it is built;
-nobody should add a trace hook to `vendor/` in place.
+### 8.4 Oracle capture pipeline (ADR-013)
 
-Reference runs will use a versioned clean config so the user's settings and
-saves cannot affect traces (ADR-008).
+```text
+copy of hlsdk-portable + patches/0001-oracle-pmove-trace.patch
+  -> hl_amd64.so with an opt-in hook at the end of PM_Move
+  -> Xvfb client on c1a0, +host_framerate 0.05, one input pattern
+  -> traces/raw/<name>.oracle.csv  (start state, movevars, cmds, state)
+  -> hl-pmtrace import -> traces/reference/<name>.csv
+  -> hl-pmtrace replay -> traces/goldrust/<name>.csv
+  -> hl-pmtrace compare / parity/run_parity.sh
+```
+
+Commands (inside WSL; the Rust side runs on Windows):
+
+```bash
+bash scripts/oracle/capture_all.sh stand_still walk_forward
+bash scripts/oracle/import_all.sh
+HL_ASSETS_DIR=... ./parity/run_parity.sh
+```
+
+The hook records only `pmove->server` calls, so the trace is server-authoritative
+and client prediction is not recorded twice. The swap of
+`assets/valve/dlls/hl_amd64.so` is reverted by a trap even when the run fails.
+
+Measured results on 2026-12-09 (`c1a0`, Linux x86_64 reference build):
+
+| Scenario | Ticks | Result |
+|---|---|---|
+| `stand_still` | 1954 | within 0.01, bit-identical |
+| `walk_forward` | 2429 | within 0.01; 30 ticks differ at bit level (below 1e-6) |
+
+First difference diagnosed: while walking with yaw 180 the tiny lateral
+velocity component (about -2.8e-5) differs in its low bits from the first
+moving tick; positions, velocities and facing match at six decimals, and after
+the player stops at the wall the checksum matches again. Cause is the float
+implementation of the angle-to-vector sine (no mechanic difference), so no
+physics change was made.
+
+Limits: the capture uses the Linux x86_64 build, not MSVC x86, so a bit-level
+difference is expected and is reported. Seven scenarios have no capture yet.
+Reference runs still need a versioned clean config (ADR-008).
 
 ---
 
@@ -450,8 +485,10 @@ saves cannot affect traces (ADR-008).
 
 ### 9.5 Blocked
 
-- Numeric parity: needs a per-tick capture from the reference engine (the
-  MSVC x86 build exists). No workaround exists that still counts as parity.
+- Numeric parity for seven scenarios: they need a capture run each, and the
+  jump input through Xvfb does not reach the game yet.
+- MSVC x86 oracle traces: the capture pipeline uses the Linux x86_64 build. An
+  x86 capture needs a scriptable window input path for `xash3d.exe`.
 - Engine FFI design: needs the exact SDK struct layouts confirmed from the
   vendor headers (analysis task, not started).
 
