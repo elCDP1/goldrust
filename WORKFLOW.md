@@ -287,12 +287,11 @@ git bisect reset
 
 ### 5.3 Estado de las herramientas en H0
 
-`just check` **falla a propósito** hasta que existan:
+`just check` **falla a propósito** hasta que exista la suite de paridad:
 
-- `cargo-nextest` (`just test`);
-- `cargo-deny` y `cargo-audit` (`just deny`);
-- `parity/run_parity.sh` real (H2/H3);
-- `cargo-criterion` (`just bench`).
+- `cargo-nextest`, `cargo-deny` y `cargo-audit`: **instalados y en verde** en H0;
+- `parity/run_parity.sh` real: pendiente (H2/H3), hace fallar `just check`;
+- `cargo-criterion` (`just bench`): pendiente, no forma parte de `just check`.
 
 No se considera "arreglado" saltarse la puerta: se implementa lo que falta.
 

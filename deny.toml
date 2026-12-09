@@ -1,14 +1,14 @@
-# Configuración de cargo-deny. Validar con `cargo deny check` (pendiente:
-# tool no instalado todavía en H0).
-# <!-- VERIFICAR -->: esquema no comprobado contra la versión actual de
-# cargo-deny; puede requerir ajustes en `[advisories]`, `[licenses]` o `[bans]`.
+# Configuración de cargo-deny. Validada con `cargo deny check` (cargo-deny
+# 0.19, 2026-12-09): advisories/bans/licenses/sources OK. Los avisos de
+# "license-not-encountered" son normales mientras el árbol de dependencias sea
+# mínimo; desaparecerán al añadir crates.
 #
 # Licencias permitidas: solo las compatibles con GPL-3.0-only para el binario
 # final. Cualquier licencia no listada hace fallar el check y requiere revisión.
 
 [advisories]
 yanked = "deny"
-unsound = "deny"
+unsound = "all"
 
 [licenses]
 allow = [

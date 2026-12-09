@@ -50,7 +50,7 @@ lint:
 
 # Tests. Requiere cargo-nextest (ver AGENTS.md).
 test:
-    cargo nextest run --workspace
+    cargo nextest run --workspace --no-tests=pass
 
 # Auditoría de dependencias y licencias (cargo-deny + cargo-audit).
 deny:

@@ -241,8 +241,10 @@ cargo install just cargo-nextest cargo-deny cargo-audit cargo-criterion \
   cargo-fuzz cargo-llvm-cov cargo-flamegraph cargo-udeps cbindgen bindgen-cli
 ```
 
-Estado actual: `just` instalado; el resto **pendiente** (H0 no los exige, pero
-`just test`, `just deny`, `just bench` y `cargo miri` fallarán hasta instalarlos).
+Estado actual (2026-12-09): instalados `just`, `cargo-nextest`, `cargo-deny` y
+`cargo-audit`; `cargo deny check` y `cargo audit` pasan sobre el workspace de H0.
+Pendientes cuando se necesiten: `cargo-criterion`, `cargo-fuzz`, `cargo-llvm-cov`,
+`cargo-flamegraph`, `cargo-udeps`, `cbindgen` y `bindgen-cli`.
 
 ### 4.5 Análisis (solo local)
 
@@ -293,8 +295,8 @@ se ejecutan con bash (WSL o Git Bash). En WSL, todo nativo.
 | `just fmt` | `cargo fmt --all` | OK |
 | `just fmt-check` | Comprueba formato sin modificar | OK |
 | `just lint` | `cargo clippy --workspace --all-targets -- -D warnings` | OK |
-| `just test` | `cargo nextest run --workspace` | falta `cargo-nextest` |
-| `just deny` | `cargo deny check` + `cargo audit` | faltan herramientas |
+| `just test` | `cargo nextest run --workspace --no-tests=pass` | OK (0 tests en H0) |
+| `just deny` | `cargo deny check` + `cargo audit` | OK |
 | `just parity` | Suite de paridad | no implementada (falla a propósito) |
 | `just bench` | `cargo criterion` | falta `cargo-criterion` |
 | `just check` | `fmt-check` + `lint` + `test` + `deny` + `parity` | **rojo en H0 por diseño** |

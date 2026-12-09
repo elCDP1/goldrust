@@ -41,8 +41,11 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 ## Entorno verificado
 
 - Windows 11 Pro x64 + WSL2 Arch Linux (root).
-- Rust stable **1.100.1** (Windows MSVC x64) y **1.99.0** (WSL Arch).
-- `just` 1.59.0 en Windows.
+- Rust stable **1.100.1** (Windows MSVC x64) y **1.100.1** (WSL Arch, actualizado
+  por `rust-toolchain.toml`).
+- `just` 1.59.0, `cargo-nextest`, `cargo-deny` (0.19) y `cargo-audit` instalados.
+- `cargo check --workspace`, `clippy -D warnings`, `cargo fmt --check`,
+  `cargo nextest run --no-tests=pass`, `cargo deny check` y `cargo audit` en verde.
 - MSVC Build Tools 2022 (build de paridad x86 planificado).
 - Assets locales en `assets/` (538 MB, 4325 archivos, manifiesto SHA256 en
   `docs/assets-manifest.txt`); ruta declarada en `config.local.toml` (ignorado).
@@ -50,11 +53,11 @@ Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
 
 ## Deuda técnica y avisos conocidos
 
-- `just check` no puede pasar en H0: faltan `cargo-nextest`, `cargo-deny`,
-  `cargo-audit`, `cargo-criterion` y la suite de paridad. Los objetivos existen
-  y fallan con mensaje claro.
-- `deny.toml` sin validar contra el esquema actual de `cargo-deny`
-  (`<!-- VERIFICAR -->` al instalar la herramienta).
+- `just check` no puede pasar en H0: la suite de paridad (`parity/run_parity.sh`)
+  falla a propósito hasta H2/H3. El resto de puertas ya están en verde.
+- `cargo-criterion`, `cargo-fuzz`, `cargo-llvm-cov`, `cargo-flamegraph`,
+  `cargo-udeps`, `cbindgen` y `bindgen-cli` aún no están instalados; se añadirán
+  cuando el hito correspondiente los necesite.
 - Build MSVC x86 de Xash3D + hlsdk sin hacer; el de Fase 1 es Linux x86_64.
 - Avisos de Fase 1 sin triar: `SV_LoadProgs: couldn't get physics API`, exports
   `HUD_GetRenderInterface` ausentes, `hud.txt (257 should be 247)`.

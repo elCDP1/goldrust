@@ -21,7 +21,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 if command -v cargo-nextest >/dev/null 2>&1; then
     echo "pre-push: cargo nextest"
-    cargo nextest run --workspace
+    cargo nextest run --workspace --no-tests=pass
 else
     echo "pre-push: cargo-nextest no instalado; usando cargo test"
     cargo test --workspace
