@@ -1,0 +1,564 @@
+# WORKSPACE.md — technical context for goldrust
+
+> Primary context document for every development session. Read this before you
+> inspect the repository. Rules live in [`AGENTS.md`](AGENTS.md); procedure and
+> commands live in [`WORKFLOW.md`](WORKFLOW.md).
+>
+> Last review: 2026-12-09. All claims below were checked against the working
+> tree at commit `b354d17` (branch `main`).
+
+---
+
+## 1. Status at a glance
+
+| Area | State |
+|---|---|
+| Rust workspace | Builds; 9 crates; 66 tests pass |
+| Assets parsers | BSP v30, WAD3, PAK, SPR v1/v2, WAV, MDL studio v10: implemented and tested |
+| Missing parsers | DEM |
+| Player physics | Pure `pm_shared` core, `PM_FlyMove`, hull collision and `PM_WalkMove`; no ladders, water or duck state |
+| Engine (`hl-engine`) | Empty crate |
+| Game (`hl-game`) | Empty crate |
+| Renderer (`hl-render`) | Empty crate |
+| Parity harness | Does not exist; `just parity` fails by design |
+| Oracle baseline (MSVC x86 + traces) | Not captured |
+| Playable reference build | Xash3D FWGS + hlsdk-portable on Linux x86_64 (Phase 1) |
+| CI | None configured |
+
+The Rust code is **not** in the runtime path yet. The only playable system is
+the C/C++ reference build described in [`docs/fase1.md`](docs/fase1.md). Do not
+describe goldrust as a working Rust game.
+
+---
+
+## 2. Mission and final objective
+
+Replace both major parts of Half-Life with native Rust:
+
+1. **Xash3D FWGS (engine).** Host loop and lifecycle, filesystem and resource
+   loading, console and cvars, input, sound, networking, physics glue,
+   renderer, and the engine functions exposed to game code.
+2. **Half-Life game code.** Server rules and entities, client HUD and input,
+   weapons, NPC AI, triggers, player movement and save/load.
+
+The end state is one native binary (`hl-bin`) that runs the user's own game
+assets with no C/C++ engine and no C/C++ game library. During the migration, an
+FFI bridge (`hl-ffi`) may load the C game library while the Rust engine grows.
+
+Correctness is behavioural: the original game is the oracle. Performance work
+comes last and never changes observable output.
+
+---
+
+## 3. Current architecture
+
+### 3.1 Two layers today
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ Reference system (C/C++, exists and runs)                    │
+│  Xash3D FWGS engine (vendor/xash3d-fwgs)                     │
+│  hlsdk-portable game library (vendor/hlsdk-portable)         │
+│  Loads the user's assets from assets/valve/                  │
+└──────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────┐
+│ Rust workspace (compiles, mostly not wired together)         │
+│  hl-formats  hl-math  hl-physics   (implemented)             │
+│  hl-engine   hl-game  hl-render    (empty)                   │
+│  hl-net      hl-ffi   hl-bin       (empty/stub)              │
+└──────────────────────────────────────────────────────────────┘
+```
+
+There is no link yet between the two layers. No Rust code loads a map, runs a
+tick or draws a frame.
+
+### 3.2 Intended boundaries
+
+- **Engine owns the platform**: window, input devices, clock, filesystem,
+  sound device, network sockets, OpenGL context, console, cvars.
+- **Game owns the rules**: entities, weapons, damage, AI, triggers, game mode,
+  save data. It talks to the engine only through an explicit interface.
+- **Shared data**: formats (`hl-formats`), vector maths and movement
+  (`hl-math`, `hl-physics`). These crates must not depend on the engine.
+- **No global mutable state across modules.** The C engine uses globals
+  heavily; the Rust port passes an explicit context or uses a context owned by
+  the host loop.
+- **One owner per interface.** A subsystem is either C or Rust at a given
+  time, never both writing the same state.
+
+### 3.3 Interface to reproduce
+
+GoldSrc game libraries use the public SDK interface, not a stable OS ABI. The
+relevant pieces are:
+
+- server: `enginefuncs_t`, `globalvars_t`, `GetEntityAPI`/`GetEntityAPI2`,
+  `GiveFnptrsToDll`, `DLIGHTS`/`NEW_DLL_FUNCTIONS`;
+- client: `cl_enginefunc_t`, `ClientFnptrs`, `Initialize`, `HUD_Init`,
+  `HUD_VidInit`, `HUD_Redraw`;
+- engine-side extension tables used by Xash3D FWGS (`physics API`,
+  `HUD_GetRenderInterface`, and similar optional exports).
+
+Read the exact structures in `vendor/hlsdk-portable/dlls/dllapi.h`,
+`vendor/hlsdk-portable/cl_dll/cdll_int.h` and the matching headers in
+`vendor/xash3d-fwgs/engine/` before defining a Rust ABI. Do not guess field
+order: add `size_of`/`offset_of` tests against the C headers.
+
+---
+
+## 4. Repository map
+
+```text
+goldrust/
+├── AGENTS.md              permanent rules (English)
+├── WORKSPACE.md           this file: context and state
+├── WORKFLOW.md            process, branches, gates
+├── LICENSES.md            component licences and open legal questions
+├── README.md              short entry point
+├── Cargo.toml             Rust workspace root (edition 2024, resolver 3)
+├── rust-toolchain.toml    stable toolchain + clippy/rustfmt/llvm-tools
+├── deny.toml              cargo-deny policy (licences, sources, bans)
+├── justfile               project commands
+├── .githooks/             pre-commit and pre-push safety checks
+├── crates/
+│   ├── hl-formats/        GoldSrc binary formats
+│   ├── hl-math/           vector, angle and matrix maths
+│   ├── hl-physics/        player movement and trace abstraction
+│   ├── hl-engine/         engine subsystems (empty)
+│   ├── hl-game/           game rules and entities (empty)
+│   ├── hl-render/         renderer (empty)
+│   ├── hl-net/            networking (empty)
+│   ├── hl-ffi/            temporary C bridge (empty)
+│   └── hl-bin/            final binary (stub that exits with code 1)
+├── vendor/                third-party reference repos (submodules)
+├── patches/               project patches over vendor/ (empty)
+├── parity/                parity harness (not implemented)
+├── traces/                reference traces and format (no format yet)
+├── scripts/               environment, build, smoke and asset scripts
+├── benches/               criterion benchmarks (none yet)
+├── fuzz/                  cargo-fuzz targets (none yet)
+├── docs/                  decisions, phase reports, progress, vendor pins
+├── assets/                user's Valve copy (git-ignored)
+├── analysis/              REA/Ghidra output (git-ignored)
+├── build/                 C/C++ build artefacts (git-ignored)
+├── rust/                  obsolete Phase 1 skeleton (README only)
+└── target/                Cargo output (git-ignored)
+```
+
+There is no `.github/` directory and no CI pipeline. Quality checks run
+locally through hooks and `just`.
+
+---
+
+## 5. Vendor repositories
+
+All four are Git submodules with `ignore = all`. Never edit them in place.
+Pinned commits are in [`docs/vendor-pins.md`](docs/vendor-pins.md), generated by
+`scripts/fetch-vendor.sh`.
+
+| Repo | Role | Licence |
+|---|---|---|
+| `vendor/xash3d-fwgs` | GoldSrc-compatible engine; main behavioural reference for the engine port | GPL-3.0 |
+| `vendor/hlsdk-portable` | Portable Half-Life game and client code; reference for the game port | Valve HL SDK licence |
+| `vendor/halflife` | Official Valve SDK; canonical game-code reference | Valve HL SDK licence |
+| `vendor/rehlds` | Reconstructed GoldSrc server; useful for server bugs and protocol details | GPL-3.0 |
+
+Useful starting points:
+
+- engine structures and formats: `vendor/xash3d-fwgs/common/bspfile.h`,
+  `common/wadfile.h`, `engine/sprite.h`, `engine/client/cl_sprite.c`;
+- player movement: `vendor/hlsdk-portable/pm_shared/pm_shared.c` and the
+  matching `pm_*` modules;
+- game rules and entities: `vendor/hlsdk-portable/dlls/`;
+- client HUD: `vendor/hlsdk-portable/cl_dll/`.
+
+Never use GitHub ZIP archives for Xash3D: they omit submodules. Always clone
+with `--recursive`.
+
+---
+
+## 6. Rust crates
+
+| Crate | Responsibility | State |
+|---|---|---|
+| `hl-formats` | Parse BSP v30, WAD3, PAK, SPR, WAV, MDL; later DEM | BSP/WAD/PAK/SPR/WAV/MDL implemented and unit-tested; validated against local assets |
+| `hl-math` | `Vec3`, angle vectors, matrices, angle helpers with GoldSrc `f32` semantics | Implemented; 14 tests |
+| `hl-physics` | Pure `pm_shared` functions, `TraceWorld` trait, `PM_FlyMove`, hull collision, `PM_WalkMove` | Implemented; 31 tests; no ladders, water or duck state |
+| `hl-engine` | Host loop, VFS, console/cvars, input, sound, engine APIs | Empty |
+| `hl-game` | Entities, weapons, NPCs, triggers, save/load | Empty |
+| `hl-render` | GoldSrc-faithful renderer | Empty |
+| `hl-net` | Networking and multiplayer | Empty |
+| `hl-ffi` | Temporary bridge to C game library | Empty |
+| `hl-bin` | Final `hl-rs` binary | Stub; exits with code 1 and a clear message |
+
+### 6.1 `hl-formats` public surface
+
+- `Bsp::parse`, `lump`, `lump_data`, `entities_bytes`, `entities`,
+  `planes`, `vertices`, `nodes`, `leaves`, `clip_nodes`, `tex_info`, `faces`,
+  `edges`, `surf_edges`, `mark_surfaces`, `models`, `textures`, `mip_pixels`.
+- `Wad::parse`, `lumps`, `find`, `lump_data`, `palette`, `miptex`.
+- `Pak::parse`, `entries`, `entry`, `read`.
+- `Sprite::parse` with `SpriteFrame::Single` and `SpriteFrame::Group`.
+- `Wav::parse`, `sample_frames`, `loop_points`.
+- `Mdl::parse` with `header`, `bones`, `bone_controllers`, `hitboxes`,
+  `sequences` (events and pivots), `sequence_groups`, `textures`,
+  `texture_pixels`, `texture_palette`, `skin_refs`, `body_parts`,
+  `attachments`; `SequenceGroupData::parse` for `model.NN.mdl` files.
+- `Reader` with bounds-checked little-endian reads; `FormatError` for every
+  failure. Parsers do not panic on malformed input.
+
+### 6.2 `hl-physics` public surface
+
+`MoveVars` (Half-Life defaults), `check_velocity`, `clip_velocity`, `friction`,
+`accelerate`, `air_accelerate`, `add_gravity`, `add_correct_gravity`,
+`fixup_gravity_velocity`, `prevent_mega_bunny_jumping`, `spline_fraction`,
+`calc_roll`, `drop_punch_angle`, `add_to_touched`, `fly_move`, the
+`TraceWorld` trait, and the `TraceResult`/`FlyMoveState` types.
+
+`hl-physics::hull` ports `PM_HullPointContents` and
+`PM_RecursiveHullCheck` over planes and clip nodes, plus the six-node
+`PM_HullForBox` hull. `hl-physics::walk` ports `PM_WalkMove`: direct move,
+plain slide, step-up slide and the distance comparison.
+
+Missing for a complete player step: the BSP adapter that fills a `Hull` from a
+map (hull 1 to 3 planes), ladders, water movement, ducking state, and the
+entity/touch side effects (`PM_PlayStepSound`, triggers).
+
+---
+
+## 7. Build environments and verified commands
+
+### 7.1 This machine
+
+| Item | Value |
+|---|---|
+| Host OS | Windows 11 Pro x64 |
+| Shell | Git Bash for agent commands; PowerShell 5.1 available |
+| Linux build | WSL2, Arch Linux |
+| Rust | 1.100.1, host `x86_64-pc-windows-msvc` |
+| `just` | 1.59.0 |
+| Assets | `C:/Users/Ander/Documents/GIT/goldrust/assets` (Steam AppID 70) |
+| C/C++ reference build | Xash3D + hlsdk, Linux x86_64, in `build/` |
+
+The i686 Linux build is not viable on Arch (`multilib` lacks `lib32-sdl2` and
+`lib32-mpg123`). Numeric parity uses an **MSVC x86** build on Windows
+(ADR-004, ADR-007).
+
+### 7.2 Commands confirmed on the current tree
+
+```bash
+cargo fmt --all -- --check                     # pass
+cargo clippy --workspace --all-targets -- -D warnings   # pass
+cargo nextest run --workspace --no-tests=pass   # 66 tests pass
+cargo deny check                               # pass
+cargo audit                                    # pass
+```
+
+```bash
+HL_ASSETS_DIR="C:/Users/Ander/Documents/GIT/goldrust/assets" \
+  cargo nextest run --workspace --no-tests=pass   # asset tests included
+```
+
+`just check` runs `fmt-check`, `lint`, `test`, `deny` and `parity`. It fails
+only at `parity`, because the harness does not exist. That failure is
+intentional and must not be silenced.
+
+Reference C/C++ build (WSL/Linux):
+
+```bash
+wsl -d archlinux -- bash scripts/build-all.sh
+wsl -d archlinux -- bash scripts/smoke-dedicated.sh c1a0
+wsl -d archlinux -- bash scripts/smoke-client-xvfb.sh c1a0
+```
+
+`XASH3D_BASEDIR` selects the assets. `-basedir` is not a Xash3D FWGS flag.
+
+---
+
+## 8. Testing and parity infrastructure
+
+### 8.1 What exists
+
+- Unit tests next to the code in `hl-math`, `hl-physics`, `hl-formats`.
+- `crates/hl-formats/tests/assets_smoke.rs`: parses every local map, WAD,
+  PAK, sprite, model and sound. It skips with a message when
+  `HL_ASSETS_DIR` and `assets/` are absent. It never downloads anything.
+- Measured output from that test on this machine: 125 maps with 12,830
+  embedded textures, 9 WADs with 3,648 mip textures, 384 sprites with 1,578
+  frames, 2,542 WAV files, 0 PAK files, and 323 model files with 27 animation
+  groups, 3,286 bones, 2,455 sequences, 1,387 textures and 128,682 triangle
+  corners (one pre-release version 9 model, `doctor.mdl`, is skipped as
+  Xash3D does).
+- `cargo-deny` and `cargo-audit` policies in `deny.toml`.
+
+### 8.2 What does not exist
+
+- `traces/FORMAT.md` and any trace data.
+- `parity/run_reference.sh`, `parity/run_parity.sh` implementation and
+  `parity/configs/`.
+- Deterministic scenario inputs and a capture tool.
+- Fuzzing targets, benchmarks, Miri runs, sanitizer runs.
+- CI.
+
+### 8.3 Parity plan (blocked until H2/H3)
+
+A trace is metadata JSON plus a per-tick CSV: `tick`, `origin[3]`,
+`velocity[3]`, `viewangles[3]`, `buttons`, `health`, `armor`, `weapon`,
+`ammo`, `entity_count`, `checksum`. Inputs are recorded button/angle
+sequences, not wall-clock time. Integer fields and checksums must match
+exactly; floats use a per-field tolerance that must be justified. A divergence
+is filed as bug, mechanic or unknown — never silently accepted.
+
+Reference runs use a versioned clean config (`-nowriteconfig`, reference
+`config.cfg`) so the user's settings and saves cannot affect traces (ADR-008).
+
+---
+
+## 9. Implementation status
+
+### 9.1 Implemented and verified
+
+- Workspace builds; formatting, clippy, tests, `cargo-deny` and `cargo-audit`
+  pass on the current tree.
+- BSP v30 parsing of all 15 lumps, entity text, embedded mip levels.
+- MDL studio v10 parsing of the header, bones, bone controllers, hit boxes,
+  sequence groups, sequences with events and pivots, textures with pixels and
+  palette, skin families, body parts, models, triangle command streams,
+  vertices, normals and attachments; plus the `IDSQ` sequence-group files.
+- WAD3 lumps, mip textures and palettes; PAK directory and entries; SPR v1/v2
+  including groups; WAV RIFF with `cue ` loops.
+- `hl-math` angle/matrix conventions (including the `AngleMatrix` transpose
+  relation) and the pure `pm_shared` functions listed in §6.2.
+- Hull collision over clip nodes (`hull`) and `PM_WalkMove` with stair
+  stepping (`walk`), tested with synthetic trace worlds.
+- Phase 1 reference build: Xash3D + hlsdk-portable load `c1a0`, move, shoot,
+  save and load on Linux x86_64.
+
+### 9.2 Implemented but unverified against the oracle
+
+- All movement formulas. They reproduce the source formulas and pass unit
+  tests, but no numeric comparison with the original exists yet.
+- `PM_FlyMove` against synthetic trace worlds only, not a real BSP.
+
+### 9.3 Partially implemented
+
+- `hl-formats`: no DEM.
+- Player movement: hull collision and `PM_WalkMove` exist, but no BSP hull
+  adapter, ladders, water or duck state.
+
+### 9.4 Planned
+
+- Trace format, capture tool, parity harness (H2/H3).
+- VFS and resource layer, console/cvars, input, sound, host loop (H6).
+- Game rules, entities, weapons, NPCs, triggers, save/load (H7).
+- Renderer (H8).
+- Single binary without FFI (H9).
+- Non-mechanic bug fixes and measured optimisation (H10).
+- Multiplayer (H11, optional).
+
+### 9.5 Blocked
+
+- Numeric parity: needs the MSVC x86 build of Xash3D + hlsdk and captured
+  traces from the original. No workaround exists.
+- Engine FFI design: needs the exact SDK struct layouts confirmed from the
+  vendor headers (analysis task, not started).
+
+---
+
+## 10. Known bugs, limitations and technical debt
+
+- `hl-bin` is a stub. `just run` cannot start a game.
+- `just check` is red because `just parity` exits with status 1.
+- No CI. Hooks only run when `core.hooksPath` is set locally.
+- `rust/` is an obsolete Phase 1 skeleton. The workspace is at the root
+  (ADR-009). Do not add code there.
+- `docs/assets-manifest.txt` contains hashes of the user's assets. It is
+  generated locally; keep asset contents out of Git.
+- Phase 1 warnings not yet triaged: `SV_LoadProgs: couldn't get physics API`,
+  missing optional Xash3D client exports (`HUD_GetRenderInterface`,
+  `HUD_ClipMoveToEntity`, `IN_ClientTouchEvent`, `HUD_GetSoundInterface`,
+  `Voice_StartChannel`), `hud.txt` length mismatch, missing `gfx/shell`
+  images, and GoldSrc cvars that Xash3D does not implement.
+- hlsdk-portable `master` applies fixes that the user's Half-Life 1.1.2.2 may
+  not have. Every difference must be classified before it is copied into Rust.
+- `hl-formats` accepts any WAD mip texture up to 2048×2048 because the retail
+  `halflife.wad` contains 320×160 textures.
+- Sprite v2 stores `boundingradius` as `f32` on disk; Xash3D declares it as
+  `int32_t`. The parser follows the bytes, not the C declaration.
+- BSP mip offsets of zero are valid; the engine regenerates those levels.
+- MDL skin textures store raw pixels only (no mip levels); a 768-byte palette
+  follows each texture, as `ref/gl/gl_studio.c` expects.
+- MDL triangle data is a stream of strips and fans, each introduced by a signed
+  vertex count and closed by a zero; `numtris` counts triangles, not commands.
+- MDL table offsets are relative to the start of the file (Xash3D adds
+  `mod_base` to each one).
+- `doctor.mdl` is studio version 9; Xash3D rejects it, and so does the parser.
+- `c1a3d.bsp` contains Latin-1 entity text; the parser exposes raw bytes and a
+  lossy string.
+- Tooling not installed yet: `cargo-criterion`, `cargo-fuzz`,
+  `cargo-llvm-cov`, `cargo-flamegraph`, `cargo-udeps`, `cbindgen`,
+  `bindgen-cli`.
+
+---
+
+## 11. Accepted decisions
+
+Summaries only; full records are in [`docs/decisiones.md`](docs/decisiones.md).
+
+| ADR | Decision |
+|---|---|
+| 001 | Repository on Windows; Linux build in WSL2 Arch; MSVC x86 for parity |
+| 002 | `vendor/` as submodules with `ignore = all` |
+| 003 | Copy `valve/` to ignored `assets/`; never write to Steam |
+| 004 | x86_64 Linux first for a playable base, then MSVC x86 for parity |
+| 005 | Repository root is the project root |
+| 006 | CSV/JSON traces are versioned; demos and raw dumps are ignored |
+| 007 | Parity build is MSVC x86 on Windows |
+| 008 | Clean, versioned config for deterministic tests |
+| 009 | Rust workspace at the repository root (`crates/`) |
+| 010 | The agent captures oracle traces; the user supplies only assets |
+
+Recommendations that are **not** accepted decisions yet. Confirm them with the
+user and record ADRs before implementation:
+
+- **Window, input and audio**: SDL2. It matches Xash3D, so timing, focus,
+  gamepad and fullscreen behaviour are easier to reproduce. Alternative:
+  `winit` + `cpal` (pure Rust, but timing and input must be reimplemented).
+- **Renderer**: classic OpenGL through `glow`, with screenshot comparison
+  against the original. Alternative: `wgpu`, which needs manual reproduction
+  of legacy blending and palette behaviour.
+- **Trace fields**: metadata JSON plus a per-tick CSV with `tick`,
+  `origin[3]`, `velocity[3]`, `viewangles[3]`, `buttons`, `health`, `armor`,
+  `weapon`, `ammo`, `entity_count`, `checksum`.
+- **Start-up**: immediate main menu, no Valve or Sierra videos. Proposed flags:
+  `hl-rs [--assets <path>] [--dev] [--map <name>] [--new-game] [--load <slot>]`,
+  where `--map c1a0` starts that map, `--new-game` starts `c0a0`, and
+  `--assets` overrides `HL_ASSETS_DIR` and `config.local.toml`.
+- **Save format**: a native versioned format first, with import of original
+  `.sav` files as an H7 parity goal. Byte-compatible saves from the start is
+  the alternative.
+- **Threading**: a deterministic single-thread simulation first; parallelise
+  only independent work.
+- **Packaging**: one `.exe` plus the user's assets, with no DRM or installer.
+
+---
+
+## 12. Open architectural questions
+
+1. **Window/input/audio stack**: SDL2 (same as Xash3D, easier parity) or
+   `winit` + `cpal`. Recommendation: SDL2.
+2. **Renderer**: classic OpenGL through `glow` (closer to GoldSrc fixed
+   pipeline) or `wgpu`. Recommendation: `glow`, with screenshot comparison.
+3. **Save format**: native versioned format first, import of original `.sav`
+   as a parity goal, or byte-compatible saves from the start.
+4. **Trace format details**: exact fields, sampling rate and per-field
+   tolerances.
+5. **FFI end state**: how long the C game library stays, and which engine
+   interfaces become Rust traits first.
+6. **Determinism strategy**: how to handle x87 versus SSE rounding between the
+   MSVC x86 oracle and the Rust build.
+7. **Asset virtual filesystem**: overlay order for `valve/`, PAK contents,
+   `extras.pk3` and loose files.
+
+---
+
+## 13. Long-term migration strategy
+
+The port moves from leaves to root. Each stage has a measurable exit
+criterion, and each stage keeps the previous system runnable.
+
+### Stage 0 — Oracle baseline (H2, H3)
+
+Prerequisites: MSVC x86 build of Xash3D + hlsdk; clean config; trace format;
+capture script; comparison tool.
+
+Work: define the trace format, capture original and reference-build traces for
+fixed input sequences, catalogue every difference as bug, mechanic or unknown.
+
+Exit: a reproducible trace pair per scenario and a parity report that names
+each difference.
+
+Why first: every later stage needs a ground truth. Without it, "port done"
+means nothing.
+
+### Stage 1 — Leaf libraries (H4)
+
+Already done: BSP, WAD, PAK, SPR, WAV, MDL, maths. Remaining: DEM.
+
+Dependencies: none beyond `hl-math`. Exit: all local asset files parse, with
+unit tests and fuzzing, and no panics on corrupt input.
+
+### Stage 2 — Movement and collision (H5)
+
+Add hull collision from BSP clip nodes and planes, then `PM_WalkMove`,
+ladders, water, duck state and the touch/step side effects.
+
+Dependencies: Stage 0 traces; `hl-formats` BSP tables; `hl-math`.
+
+Exit: per-tick origin, velocity and ground state match the oracle in walking,
+jumping, bunny hopping, ladder and water scenarios.
+
+### Stage 3 — Engine subsystems (H6)
+
+Order: VFS and resource loading → console and cvars → input and window →
+sound → host loop and server/client scheduling. Keep the C game library
+through FFI until Stage 4 can replace it.
+
+Dependencies: Stage 1 formats; the SDK interface layouts; a decision on
+SDL2/`winit`.
+
+Exit: the Rust engine loads a map and runs the C game library with identical
+observable behaviour.
+
+### Stage 4 — Game code (H7)
+
+Entity model and spawning, weapons, damage, NPC AI, triggers, game rules,
+client HUD and save/load.
+
+Dependencies: a stable engine-game interface (traits plus a thin C ABI shim);
+Stage 0 behaviour catalogues per subsystem.
+
+Exit: complete campaign playable on Rust game code, with save/load parity.
+
+### Stage 5 — Renderer (H8)
+
+World surfaces, lightmaps, palette, transparency, sprites, studio models, HUD
+and menu. Compare screenshots against the oracle with a fixed camera and
+configuration.
+
+Dependencies: VFS and BSP/WAD/MDL/SPR parsers; renderer-stack decision.
+
+Exit: screenshot comparison within a declared tolerance; no gameplay change.
+
+### Stage 6 — Single binary (H9)
+
+Replace the FFI boundary with native Rust interfaces, link one binary, remove
+`hl-ffi`.
+
+Dependencies: Stages 3–5 complete.
+
+Exit: `hl-rs` starts, plays the campaign to the end and saves/loads without any
+C/C++ game or engine library.
+
+### Stage 7 — Hardening (H10) and multiplayer (H11)
+
+Fix non-mechanic bugs with regression tests, then optimise with benchmarks.
+Multiplayer stays optional and out of the first release.
+
+---
+
+## 14. Immediate next milestones
+
+1. **BSP hull adapter (H5).** Fill `hl_physics::Hull` from a `Bsp` model
+   (hull 1 to 3) and trace a real player box on `c1a0`, then add ladders and
+   water.
+2. **Trace format and harness (H2).** Write `traces/FORMAT.md`, implement
+   `parity/run_parity.sh`, and capture the first oracle trace once the MSVC x86
+   build exists.
+3. **DEM parser (H4).** Read the demo directory and message stream.
+4. **SDK layout audit.** Confirm `enginefuncs_t`, `cl_enginefunc_t` and export
+   names from the vendor headers before any FFI work.
+5. **Decide SDL2 and `glow`** with the user, then record ADRs 011 and 012.
+
+Do not start `hl-engine`, `hl-game` or `hl-render` before their prerequisites
+in §13 are met.

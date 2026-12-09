@@ -1,74 +1,87 @@
-# goldrust — Half-Life (GoldSrc) → Rust con paridad verificada
+# goldrust — Half-Life (GoldSrc) to Rust with verified parity
 
-Proyecto de reimplementación incremental en Rust del motor y la lógica de Half-Life 1
-(GoldSrc), usando como base open source **Xash3D FWGS** + **hlsdk-portable**, y como
-oráculo de comportamiento el **Half-Life original de Steam** instalado por el usuario.
+An incremental Rust reimplementation of the Half-Life 1 (GoldSrc) engine and
+game logic. The open-source base is **Xash3D FWGS** + **hlsdk-portable**. The
+behavioural oracle is the user's own **Steam Half-Life** installation.
 
-> Regla de oro: no se cambia ninguna mecánica del juego. Solo se corrigen bugs reales
-> y se optimiza sin alterar el resultado observable. Ver `docs/decisiones.md`.
+> Golden rule: no gameplay mechanic changes. Only real bugs are fixed, and
+> optimisation must not change observable output. See
+> [`docs/decisiones.md`](docs/decisiones.md).
 
-**Gobierno del proyecto:** reglas y comportamiento del agente en
-[`AGENTS.md`](AGENTS.md); proceso, ramas, commits y checkpoints en
-[`WORKFLOW.md`](WORKFLOW.md); estado vivo en [`docs/progreso.md`](docs/progreso.md).
+**Project governance:** rules and agent behaviour in [`AGENTS.md`](AGENTS.md);
+technical context and state in [`WORKSPACE.md`](WORKSPACE.md); process,
+branches and quality gates in [`WORKFLOW.md`](WORKFLOW.md); live progress in
+[`docs/progreso.md`](docs/progreso.md).
 
-## Estado
+## Status
 
-| Fase | Descripción | Estado |
+| Phase | Description | State |
 |------|-------------|--------|
-| H0 | Estructura, gobierno y entorno | **completada** (tag `checkpoint/h0-estructura-inicial`) |
-| H1 | Base de referencia C/C++ jugable | **completada en x86_64**; MSVC x86 pendiente (ver `docs/fase1.md`) |
-| H2 | Línea base de referencia (oráculo) | pendiente |
-| H3 | Harness de paridad y ajuste | pendiente |
-| H4–H9 | Migración incremental a Rust | pendiente |
-| H10 | Bugs y optimización | pendiente |
-| H11 | Multijugador (opcional) | pendiente |
+| H0 | Structure, governance and environment | **done** (tag `checkpoint/h0-estructura-inicial`) |
+| H1 | Playable C/C++ reference base | **done on x86_64**; MSVC x86 pending (see `docs/fase1.md`) |
+| H2 | Oracle baseline (traces) | pending |
+| H3 | Parity harness and difference catalogue | pending |
+| H4 | `hl-formats` in Rust | **in progress** (BSP30, WAD3, PAK, SPR, WAV, MDL; DEM pending) |
+| H5 | `hl-math` + `hl-physics` in Rust | **in progress** (pure movement core and `PM_FlyMove`; walking, ladders and water pending) |
+| H6–H9 | Incremental migration to Rust | pending |
+| H10 | Bugs and optimisation | pending |
+| H11 | Multiplayer (optional) | pending |
 
-## Estructura
+The Rust workspace compiles and its tests pass, but it is not yet in the
+runtime path. The only playable system is the C/C++ reference build.
+[`WORKSPACE.md`](WORKSPACE.md) states exactly what is implemented, verified,
+partial or blocked.
 
-```
+## Structure
+
+```text
 goldrust/
-  Cargo.toml   # workspace Rust (raíz del repo)
+  AGENTS.md    # permanent rules for agents
+  WORKSPACE.md # technical context, state and migration strategy
+  WORKFLOW.md  # process and quality gates
+  Cargo.toml   # Rust workspace (repository root)
   crates/      # hl-formats, hl-math, hl-physics, hl-net, hl-game,
                # hl-engine, hl-render, hl-ffi, hl-bin
-  vendor/      # repos de terceros (submódulos, sin modificar)
-  assets/      # copia local de valve/ del usuario  (IGNORADO por git)
-  analysis/    # salidas de REA/Ghidra              (IGNORADO por git)
-  traces/      # trazas de referencia (CSV/JSON versionables; demos no)
-  parity/      # harness y tests de paridad
-  scripts/     # bootstrap de entorno, assets, builds
-  patches/     # parches nuestros sobre vendor/
-  docs/        # informes por fase, decisiones, progreso, LICENSES.md
-  rust/        # legado de Fase 1 (no se usa; ver ADR-009)
+  vendor/      # third-party repositories (submodules, read-only)
+  assets/      # user's local valve/ copy      (git-ignored)
+  analysis/    # REA/Ghidra output             (git-ignored)
+  traces/      # reference traces (CSV/JSON versioned; demos not)
+  parity/      # parity harness and scenarios
+  scripts/     # environment, asset and build scripts
+  patches/     # project patches over vendor/
+  docs/        # phase reports, ADRs, progress, vendor pins
+  rust/        # obsolete Phase 1 skeleton (see ADR-009)
 ```
 
-## Requisitos (entorno actual: Windows 11 + WSL2 Arch Linux)
+## Requirements (current environment: Windows 11 + WSL2 Arch Linux)
 
-- Windows 11 x64, WSL2 con la distro `archlinux` (build Linux).
-- MSVC Build Tools 2022 x86 en `C:\BuildTools` (build Windows de referencia).
-- Rust stable 1.100.1 en Windows MSVC x64 y 1.99 en WSL; `just` 1.59.
-- Python 3, Node.js, Java 21, CMake, Ninja (análisis y build de referencia).
-- Half-Life AppID 70 comprado e instalado por el usuario en Steam.
+- Windows 11 x64, WSL2 with the `archlinux` distribution (Linux build).
+- MSVC Build Tools 2022 x86 in `C:\BuildTools` (Windows parity build).
+- Rust stable 1.100.1 on Windows MSVC x64; `just` 1.59.
+- Python 3, Node.js, Java 21, CMake, Ninja (analysis and reference build).
+- Half-Life AppID 70, bought and installed by the user in Steam.
 
-Guía completa en `docs/fase1.md`; reglas de entorno en `AGENTS.md` §4.
+Full environment notes are in [`docs/fase1.md`](docs/fase1.md) and
+[`AGENTS.md`](AGENTS.md).
 
-## Puesta en marcha
+## Getting started
 
 ```bash
-# 1. Sincronizar submódulos y anotar commits
+# 1. Sync submodules and record commits
 just fetch
 
-# 2. Comprobar entorno y assets (HL_ASSETS_DIR o config.local.toml)
+# 2. Check environment and assets (HL_ASSETS_DIR or config.local.toml)
 just env
 
-# 3. Compilar el workspace Rust
+# 3. Build the Rust workspace
 cargo check --workspace
 
-# 4. Base de referencia C/C++ (requiere WSL/Linux)
+# 4. C/C++ reference build (needs WSL/Linux)
 just build-ref
 ```
 
-## Aviso legal
+## Legal notice
 
-Los assets, mapas, modelos, sonidos y binarios originales son propiedad de Valve y
-**no se distribuyen con este repositorio**. Cada usuario debe aportar su propia copia
-legítima. Ver `LICENSES.md`.
+The original assets, maps, models, sounds and binaries belong to Valve and are
+**not distributed with this repository**. Every user must supply their own
+legitimate copy. See [`LICENSES.md`](LICENSES.md).

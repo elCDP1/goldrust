@@ -1,86 +1,98 @@
-# Progreso del proyecto
+# Project progress
 
-Actualizado: 2026-12-09.
+Updated: 2026-12-09.
 
-Este archivo es el estado vivo del proyecto. Se actualiza al cerrar cada sesión
-(ver `WORKFLOW.md` §3.6). Para el proceso, reglas y hitos completos, consultar
-`AGENTS.md` y `WORKFLOW.md`.
+This file is the live project state. Update it at the end of every session
+(see `WORKFLOW.md` §7). For the process, rules and full milestones, read
+`AGENTS.md`, `WORKSPACE.md` and `WORKFLOW.md`.
 
-## Hitos
+## Milestones
 
-| Hito | Estado | Evidencia |
+| Milestone | State | Evidence |
 |---|---|---|
-| H0. Estructura, gobierno y entorno | **cerrado** | `AGENTS.md`, `WORKFLOW.md`, workspace de 9 crates, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` en `a7c6528`; corrección posterior en `a6ac6d7` |
-| H1. Base C/C++ jugable | **hecho (x86_64)**; MSVC x86 pendiente | `docs/fase1.md`: Xash3D + hlsdk-portable arrancan `c1a0`, movimiento, disparo, guardado/carga |
-| H2. Línea base del oráculo | pendiente | — |
-| H3. Diferencias catalogadas | pendiente | — |
-| H4. `hl-formats` | **en curso** | BSP v30, WAD3, PAK, SPR (v1/v2) y WAV con tests unitarios y verificación sobre los 125 mapas, 9 WAD, 384 sprites y 2542 sonidos de `assets/`. Faltan MDL y DEM |
-| H5. `hl-math` + `hl-physics` | **en curso** | `hl-math` cerrado (14 tests) y núcleo puro de `pm_shared` (20 tests), incluido `PM_FlyMove`; falta `PM_WalkMove`, escaleras y agua |
-| H6. `hl-engine` | pendiente | — |
-| H7. `hl-game` | pendiente | — |
-| H8. `hl-render` | pendiente | — |
-| H9. Binario único 100 % Rust | pendiente | — |
-| H10. Bugs no mecánicos y rendimiento | pendiente | — |
-| H11. Multijugador (opcional) | pendiente | — |
+| H0. Structure, governance and environment | **closed** | `AGENTS.md`, `WORKSPACE.md`, `WORKFLOW.md`, 9-crate workspace, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` on `a7c6528`; later fix in `a6ac6d7` |
+| H1. Playable C/C++ base | **done (x86_64)**; MSVC x86 pending | `docs/fase1.md`: Xash3D + hlsdk-portable load `c1a0`, movement, shooting, save/load |
+| H2. Oracle baseline | pending | — |
+| H3. Catalogued differences | pending | — |
+| H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR (v1/v2), WAV and MDL (studio v10 plus `IDSQ` groups) with unit tests and validation over 125 maps, 9 WADs, 384 sprites, 2,542 sounds and 323 model files in `assets/`. DEM pending |
+| H5. `hl-math` + `hl-physics` | **in progress** | `hl-math` complete (14 tests); `hl-physics` has the pure `pm_shared` core, `PM_FlyMove`, hull collision and `PM_WalkMove` (31 tests). BSP hull adapter, ladders and water pending |
+| H6. `hl-engine` | pending | — |
+| H7. `hl-game` | pending | — |
+| H8. `hl-render` | pending | — |
+| H9. Single 100 % Rust binary | pending | — |
+| H10. Non-mechanic bugs and performance | pending | — |
+| H11. Multiplayer (optional) | pending | — |
 
-## Estado por componente
+## State by component
 
-| Componente | Estado | Notas |
+| Component | State | Notes |
 |---|---|---|
-| Workspace Rust | compila (`cargo check --workspace`) | 9 crates vacíos; edición 2024; `hl-bin` es un stub que sale con código 1 |
-| Formatos (`hl-formats`) | BSP30, WAD3, PAK, SPR y WAV | H4: lectura validada (nunca pánico con ficheros truncados), `Reader` con límites y `tests/assets_smoke.rs`. Falta MDL y DEM |
-| Matemáticas (`hl-math`) | base portada | H5: `Vec3`, operadores, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transpuestas entre sí, como el original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
-| Física (`hl-physics`) | núcleo puro portado | H5: `MoveVars` HL, `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravedad (completa/correcta/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, trait `TraceWorld` y `PM_FlyMove` con `add_to_touched`. 20 tests. Falta `PM_WalkMove`, escaleras y agua |
-| Red (`hl-net`) | vacío | H11 |
-| Juego (`hl-game`) | vacío | H7 |
-| Motor (`hl-engine`) | vacío | H6 |
-| Render (`hl-render`) | vacío | H8 |
-| FFI (`hl-ffi`) | vacío | se elimina en H9 |
-| Paridad | no implementada | `parity/run_parity.sh` falla a propósito |
+| Rust workspace | builds (`cargo check --workspace`) | 9 crates; edition 2024; `hl-bin` is a stub that exits with code 1 |
+| Formats (`hl-formats`) | BSP30, WAD3, PAK, SPR, WAV and MDL | H4: reads validated (no panic on truncated files), `Reader` with bounds checks, `tests/assets_smoke.rs`. MDL covers studio v10 (bones, sequences, textures with palette, body parts, triangle command streams, attachments) and `IDSQ` sequence groups. DEM pending |
+| Maths (`hl-math`) | base ported | H5: `Vec3`, operators, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transposes of each other, as in the original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
+| Physics (`hl-physics`) | pure core ported | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravity (full/correct/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` trait and `PM_FlyMove` with `add_to_touched`; plus `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull) and `walk` (`PM_WalkMove` with stair step). 31 tests. BSP hull adapter, ladders and water pending |
+| Network (`hl-net`) | empty | H11 |
+| Game (`hl-game`) | empty | H7 |
+| Engine (`hl-engine`) | empty | H6 |
+| Render (`hl-render`) | empty | H8 |
+| FFI (`hl-ffi`) | empty | removed in H9 |
+| Parity | not implemented | `parity/run_parity.sh` fails on purpose |
 
-## Entorno verificado
+## Verified environment
 
 - Windows 11 Pro x64 + WSL2 Arch Linux (root).
-- Rust stable **1.100.1** (Windows MSVC x64) y **1.100.1** (WSL Arch, actualizado
-  por `rust-toolchain.toml`).
-- `just` 1.59.0, `cargo-nextest`, `cargo-deny` (0.19) y `cargo-audit` instalados.
+- Rust stable **1.100.1** (Windows MSVC x64 and WSL Arch, via
+  `rust-toolchain.toml`).
+- `just` 1.59.0, `cargo-nextest`, `cargo-deny` (0.19) and `cargo-audit`
+  installed.
 - `cargo check --workspace`, `clippy -D warnings`, `cargo fmt --check`,
-  `cargo nextest run --no-tests=pass`, `cargo deny check` y `cargo audit` en verde.
-- MSVC Build Tools 2022 (build de paridad x86 planificado).
-- Assets locales en `assets/` (538 MB, 4325 archivos, manifiesto SHA256 en
-  `docs/assets-manifest.txt`); ruta declarada en `config.local.toml` (ignorado).
-- Vendor fijado en `docs/vendor-pins.md`.
+  `cargo nextest run --no-tests=pass` (77 tests), `cargo deny check` and
+  `cargo audit` all pass.
+- MSVC Build Tools 2022 (x86 parity build planned).
+- Local assets in `assets/` (538 MB, 4325 files, SHA256 manifest in
+  `docs/assets-manifest.txt`); path declared in `config.local.toml` (ignored).
+- Vendor commits pinned in `docs/vendor-pins.md`.
 
-## Deuda técnica y avisos conocidos
+## Technical debt and known warnings
 
-- `just check` no puede pasar en H0: la suite de paridad (`parity/run_parity.sh`)
-  falla a propósito hasta H2/H3. El resto de puertas ya están en verde.
+- `just check` cannot pass yet: the parity suite (`parity/run_parity.sh`)
+  fails on purpose until H2/H3. The other gates are green.
 - `cargo-criterion`, `cargo-fuzz`, `cargo-llvm-cov`, `cargo-flamegraph`,
-  `cargo-udeps`, `cbindgen` y `bindgen-cli` aún no están instalados; se añadirán
-  cuando el hito correspondiente los necesite.
-- Build MSVC x86 de Xash3D + hlsdk sin hacer; el de Fase 1 es Linux x86_64.
-- Avisos de Fase 1 sin triar: `SV_LoadProgs: couldn't get physics API`, exports
-  `HUD_GetRenderInterface` ausentes, `hud.txt (257 should be 247)`.
-- El directorio `rust/` de Fase 1 quedó obsoleto: el workspace vive en la raíz
-  (`crates/`). Ver ADR-009.
+  `cargo-udeps`, `cbindgen` and `bindgen-cli` are not installed; add them when
+  the matching milestone needs them.
+- No MSVC x86 build of Xash3D + hlsdk yet; the Phase 1 build is Linux x86_64.
+- Untriaged Phase 1 warnings: `SV_LoadProgs: couldn't get physics API`,
+  missing `HUD_GetRenderInterface` exports, `hud.txt (257 should be 247)`.
+- The `rust/` directory from Phase 1 is obsolete: the workspace lives at the
+  root (`crates/`). See ADR-009.
+- No CI pipeline: gates run locally through hooks and `just`.
 
-## Hallazgos de formato (H4, verificados con los assets)
+## Format findings (H4, verified with the assets)
 
-- **Sprite v2**: el `boundingradius` en disco es un `float` (45.254833 en
-  `glow01.spr`, 11.313708 en `bubble.spr`), aunque Xash3D lo declare `int32_t`.
-  La cabecera v2 **no** tiene `beamlength` (son 40 bytes); la v1 sí (36 bytes).
-- **BSP**: algunas texturas embebidas tienen desplazamientos de mip a cero; el
-  motor regenera esos niveles. `Bsp::mip_pixels` devuelve `Ok(None)` en ese caso.
-- **Entidades BSP**: `c1a3d.bsp` incluye bytes Latin-1 no UTF-8. El lump se
-  expone en crudo (`entities_bytes`) y como texto con sustitución (`entities`).
-- **WAD3**: `halflife.wad` contiene texturas de 320x160 (`C2A1_W1`), así que el
-  límite no es 256x256; se valida que los cuatro mips caben en el lump.
-- **WAV**: se leen `fmt `, `data` y `cue `; los bucles de GoldSrc usan los dos
-  primeros puntos `cue ` como inicio y fin.
+- **Sprite v2**: the on-disk `boundingradius` is a `float` (45.254833 in
+  `glow01.spr`, 11.313708 in `bubble.spr`), although Xash3D declares it as
+  `int32_t`. The v2 header has **no** `beamlength` (40 bytes); v1 does
+  (36 bytes).
+- **BSP**: some embedded textures have zero mip offsets; the engine regenerates
+  those levels. `Bsp::mip_pixels` returns `Ok(None)` in that case.
+- **BSP entities**: `c1a3d.bsp` contains Latin-1 bytes that are not UTF-8.
+  The lump is exposed raw (`entities_bytes`) and as lossy text (`entities`).
+- **WAD3**: `halflife.wad` contains 320×160 textures (`C2A1_W1`), so the limit
+  is not 256×256; the parser checks that the four mips fit in the lump.
+- **WAV**: `fmt `, `data` and `cue ` are read; GoldSrc loops use the first
+  two `cue ` points as start and end.
+- **MDL**: every table offset is relative to the start of the file. A skin
+  texture at `texture.index` is raw `width * height` pixels followed by a
+  768-byte palette; the file has no mip levels. Mesh triangle data is a stream
+  of triangle strips (positive count) and fans (negative count) ending in a
+  zero, while `numtris` counts triangles. `model.NN.mdl` files carry the
+  `IDSQ` signature and a 76-byte header, not geometry. `doctor.mdl` is studio
+  version 9 and Xash3D rejects it, so the parser does too. Some retail body
+  part variants are empty, and the asset test allows them.
 
-## Próximo paso
+## Next step
 
-H4 (continuación): parser de MDL (studio v10: cabecera, huesos, secuencias,
-bodyparts y texturas) y de DEM. Después, H5: `PM_WalkMove`, escaleras y agua.
-La paridad numérica de la física queda pendiente de la línea base del oráculo
-(H2), que necesita el build MSVC x86 y trazas deterministas del original.
+H5: fill a `hl_physics::Hull` from BSP clip nodes (hull 1 to 3) and trace a
+real player box on `c1a0`; then ladders and water. DEM parser after that.
+Numeric physics parity stays blocked on the oracle baseline (H2), which needs
+the MSVC x86 build and deterministic traces from the original.
