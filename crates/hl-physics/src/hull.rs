@@ -26,6 +26,24 @@ pub const CONTENTS_SLIME: i32 = -4;
 pub const CONTENTS_LAVA: i32 = -5;
 /// Sky leaf value (`CONTENTS_SKY`).
 pub const CONTENTS_SKY: i32 = -6;
+/// Origin leaf value (`CONTENTS_ORIGIN`).
+pub const CONTENTS_ORIGIN: i32 = -7;
+/// Clip leaf value (`CONTENTS_CLIP`).
+pub const CONTENTS_CLIP: i32 = -8;
+/// Water current towards +X (`CONTENTS_CURRENT_0`).
+pub const CONTENTS_CURRENT_0: i32 = -9;
+/// Water current towards +Y (`CONTENTS_CURRENT_90`).
+pub const CONTENTS_CURRENT_90: i32 = -10;
+/// Water current towards -X (`CONTENTS_CURRENT_180`).
+pub const CONTENTS_CURRENT_180: i32 = -11;
+/// Water current towards -Y (`CONTENTS_CURRENT_270`).
+pub const CONTENTS_CURRENT_270: i32 = -12;
+/// Water current upwards (`CONTENTS_CURRENT_UP`).
+pub const CONTENTS_CURRENT_UP: i32 = -13;
+/// Water current downwards (`CONTENTS_CURRENT_DOWN`).
+pub const CONTENTS_CURRENT_DOWN: i32 = -14;
+/// Lowest value that still counts as water (`CONTENTS_TRANSLUCENT`).
+pub const CONTENTS_TRANSLUCENT: i32 = -15;
 
 /// Distance kept from a plane at a split (`DIST_EPSILON`).
 pub const DIST_EPSILON: f32 = 0.03125;

@@ -15,7 +15,7 @@ This file is the live project state. Update it at the end of every session
 | H2. Oracle baseline | pending | — |
 | H3. Catalogued differences | pending | — |
 | H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR (v1/v2), WAV and MDL (studio v10 plus `IDSQ` groups) with unit tests and validation over 125 maps, 9 WADs, 384 sprites, 2,542 sounds and 323 model files in `assets/`. DEM pending |
-| H5. `hl-math` + `hl-physics` | **in progress** | `hl-math` complete (14 tests); `hl-physics` has the pure `pm_shared` core, `PM_FlyMove`, hull collision, `PM_WalkMove` and a BSP hull world (32 tests, `c1a0` checked). Ladders and water pending |
+| H5. `hl-math` + `hl-physics` | **in progress** | `hl-math` complete (14 tests); `hl-physics` has the pure `pm_shared` core, `PM_FlyMove`, hull collision, `PM_WalkMove`, a BSP hull world and water movement (38 tests, `c1a0` checked). Ladders pending |
 | H6. `hl-engine` | pending | — |
 | H7. `hl-game` | pending | — |
 | H8. `hl-render` | pending | — |
@@ -30,7 +30,7 @@ This file is the live project state. Update it at the end of every session
 | Rust workspace | builds (`cargo check --workspace`) | 9 crates; edition 2024; `hl-bin` is a stub that exits with code 1 |
 | Formats (`hl-formats`) | BSP30, WAD3, PAK, SPR, WAV and MDL | H4: reads validated (no panic on truncated files), `Reader` with bounds checks, `tests/assets_smoke.rs`. MDL covers studio v10 (bones, sequences, textures with palette, body parts, triangle command streams, attachments) and `IDSQ` sequence groups. DEM pending |
 | Maths (`hl-math`) | base ported | H5: `Vec3`, operators, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transposes of each other, as in the original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
-| Physics (`hl-physics`) | pure core ported | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravity (full/correct/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` trait and `PM_FlyMove` with `add_to_touched`; plus `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull) and `walk` (`PM_WalkMove` with stair step); `BspWorld` builds hull 0 to 3 of a map model and implements `TraceWorld`. 32 tests, including `c1a0`: the four hulls build and the spawn origin stands on a floor. Ladders and water pending |
+| Physics (`hl-physics`) | pure core ported | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravity (full/correct/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` trait and `PM_FlyMove` with `add_to_touched`; plus `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull) and `walk` (`PM_WalkMove` with stair step); `BspWorld` builds hull 0 to 3 of a map model and implements `TraceWorld`. 32 tests, including `c1a0`: the four hulls build and the spawn origin stands on a floor; `water` ports `PM_InWater`, `PM_CheckWater` and `PM_WaterMove` (6 tests). Ladders pending |
 | Network (`hl-net`) | empty | H11 |
 | Game (`hl-game`) | empty | H7 |
 | Engine (`hl-engine`) | empty | H6 |
@@ -46,7 +46,7 @@ This file is the live project state. Update it at the end of every session
 - `just` 1.59.0, `cargo-nextest`, `cargo-deny` (0.19) and `cargo-audit`
   installed.
 - `cargo check --workspace`, `clippy -D warnings`, `cargo fmt --check`,
-  `cargo nextest run --no-tests=pass` (78 tests), `cargo deny check` and
+  `cargo nextest run --no-tests=pass` (84 tests), `cargo deny check` and
   `cargo audit` all pass.
 - MSVC Build Tools 2022 (x86 parity build planned).
 - Local assets in `assets/` (538 MB, 4325 files, SHA256 manifest in
@@ -92,7 +92,6 @@ This file is the live project state. Update it at the end of every session
 
 ## Next step
 
-H5: `PM_LadderMove`, `PM_WaterMove` and `PM_CheckWater` on the BSP hull world.
-Then the DEM parser.
+H5: `PM_LadderMove` on the BSP hull world. Then the DEM parser.
 Numeric physics parity stays blocked on the oracle baseline (H2), which needs
 the MSVC x86 build and deterministic traces from the original.

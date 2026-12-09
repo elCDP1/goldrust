@@ -13,10 +13,10 @@
 
 | Area | State |
 |---|---|
-| Rust workspace | Builds; 9 crates; 78 tests pass |
+| Rust workspace | Builds; 9 crates; 84 tests pass |
 | Assets parsers | BSP v30, WAD3, PAK, SPR v1/v2, WAV, MDL studio v10: implemented and tested |
 | Missing parsers | DEM |
-| Player physics | Pure `pm_shared` core, `PM_FlyMove`, hull collision (also from a real BSP) and `PM_WalkMove`; no ladders, water or duck state |
+| Player physics | Pure `pm_shared` core, hull collision from a real BSP, `PM_FlyMove`, `PM_WalkMove` and water movement; no ladders or duck state |
 | Engine (`hl-engine`) | Empty crate |
 | Game (`hl-game`) | Empty crate |
 | Renderer (`hl-render`) | Empty crate |
@@ -183,7 +183,7 @@ with `--recursive`.
 |---|---|---|
 | `hl-formats` | Parse BSP v30, WAD3, PAK, SPR, WAV, MDL; later DEM | BSP/WAD/PAK/SPR/WAV/MDL implemented and unit-tested; validated against local assets |
 | `hl-math` | `Vec3`, angle vectors, matrices, angle helpers with GoldSrc `f32` semantics | Implemented; 14 tests |
-| `hl-physics` | Pure `pm_shared` functions, `TraceWorld` trait, `PM_FlyMove`, hull collision, `PM_WalkMove`, BSP hull world | Implemented; 32 tests; no ladders, water or duck state |
+| `hl-physics` | Pure `pm_shared` functions, `TraceWorld` trait, hull collision, `PM_FlyMove`, `PM_WalkMove`, BSP hull world, water movement | Implemented; 38 tests; no ladders or duck state |
 | `hl-engine` | Host loop, VFS, console/cvars, input, sound, engine APIs | Empty |
 | `hl-game` | Entities, weapons, NPCs, triggers, save/load | Empty |
 | `hl-render` | GoldSrc-faithful renderer | Empty |
@@ -220,11 +220,12 @@ with `--recursive`.
 `PM_HullForBox` hull. `hl-physics::walk` ports `PM_WalkMove`: direct move,
 plain slide, step-up slide and the distance comparison. `hl-physics::bsp`
 (`BspWorld::from_bsp`) builds hull 0 to 3 of a BSP world model and implements
-`TraceWorld`.
+`TraceWorld`. `hl-physics::water` ports `PM_InWater`, `PM_CheckWater` (water
+level, type and currents) and `PM_WaterMove`.
 
 Missing for a complete player step: entity hulls and rotated brush models,
-ladders, water movement, ducking state, and the entity/touch side effects
-(`PM_PlayStepSound`, triggers).
+ladders, ducking state, and the entity/touch side effects (`PM_PlayStepSound`,
+triggers).
 
 ---
 
@@ -335,6 +336,8 @@ Reference runs use a versioned clean config (`-nowriteconfig`, reference
   (`walk`) with synthetic trace worlds, and a BSP-backed trace world (`bsp`)
   checked on `c1a0`: all four hulls build and the spawn point stands on a
   floor.
+- `PM_InWater`, `PM_CheckWater` and `PM_WaterMove` (`water`), tested with
+  synthetic water worlds (levels 1 to 3, drag, sink drift and currents).
 - Phase 1 reference build: Xash3D + hlsdk-portable load `c1a0`, move, shoot,
   save and load on Linux x86_64.
 
@@ -347,8 +350,8 @@ Reference runs use a versioned clean config (`-nowriteconfig`, reference
 ### 9.3 Partially implemented
 
 - `hl-formats`: no DEM.
-- Player movement: hull collision, `PM_WalkMove` and a BSP hull world exist,
-  but no entity hulls, ladders, water or duck state.
+- Player movement: hull collision, `PM_WalkMove`, a BSP hull world and water
+  movement exist, but no entity hulls, ladders or duck state.
 
 ### 9.4 Planned
 
@@ -553,8 +556,7 @@ Multiplayer stays optional and out of the first release.
 
 ## 14. Immediate next milestones
 
-1. **Ladders and water (H5).** Port `PM_LadderMove`, `PM_WaterMove` and
-   `PM_CheckWater` on top of the BSP hull world.
+1. **Ladders (H5).** Port `PM_LadderMove` on top of the BSP hull world.
 2. **Trace format and harness (H2).** Write `traces/FORMAT.md`, implement
    `parity/run_parity.sh`, and capture the first oracle trace once the MSVC x86
    build exists.

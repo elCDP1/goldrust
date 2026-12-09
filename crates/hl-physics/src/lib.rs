@@ -9,6 +9,7 @@
 //! - `PM_RecursiveHullCheck` and `PM_HullPointContents` over BSP clip nodes
 //!   ([`hull`]);
 //! - `PM_WalkMove` with stair stepping ([`walk`]);
+//! - `PM_InWater`, `PM_CheckWater` and `PM_WaterMove` ([`water`]);
 //! - a trace world built from a real BSP collision hull ([`bsp`]).
 //!
 //! Ladders, water movement, ducking state and step sounds are not ported yet.
@@ -25,10 +26,15 @@
 pub mod bsp;
 pub mod hull;
 pub mod walk;
+pub mod water;
 
 pub use bsp::BspWorld;
 pub use hull::{Hull, HullClipNode, HullPlane};
 pub use walk::{WalkMoveParams, WalkMoveResult, WalkMoveState, walk_move};
+pub use water::{
+    CheckWaterParams, WaterCheck, WaterMoveParams, WaterMoveResult, WaterMoveState, check_water,
+    in_water, water_move,
+};
 
 use hl_math::{Vec3, angle_vectors};
 
@@ -499,6 +505,14 @@ impl Default for TraceResult {
 pub trait TraceWorld {
     /// Equivalent to `PM_PlayerTrace(start, end, flags, ignore_ent)`.
     fn player_trace(&mut self, start: Vec3, end: Vec3, flags: i32, ignore_ent: i32) -> TraceResult;
+
+    /// Equivalent to `PM_PointContents(point, &truecont)`.
+    ///
+    /// Returns the contents and the true contents. A world with no water or
+    /// special volumes reports empty space for both.
+    fn point_contents(&mut self, _point: Vec3) -> (i32, i32) {
+        (crate::hull::CONTENTS_EMPTY, crate::hull::CONTENTS_EMPTY)
+    }
 }
 
 /// Mutable state of `PM_FlyMove`.

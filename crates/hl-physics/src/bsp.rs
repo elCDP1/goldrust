@@ -26,6 +26,8 @@ pub const MAX_MAP_HULLS: usize = 4;
 #[derive(Clone, Debug)]
 pub struct BspWorld {
     hull: Hull,
+    /// Hull 0 (point hull) for `PM_PointContents` queries.
+    point_hull: Hull,
     head_node: i32,
 }
 
@@ -43,33 +45,17 @@ impl BspWorld {
         let model = models
             .first()
             .ok_or(FormatError::InvalidData("BSP with no models"))?;
-        let head_node = model.head_node[hull];
 
+        let planes = bsp.planes()?;
         let clip_nodes = bsp.clip_nodes()?;
-        if head_node < 0 || head_node as usize >= clip_nodes.len() {
-            return Err(FormatError::InvalidData("BSP hull with no clip nodes"));
-        }
 
-        let planes = bsp
-            .planes()?
-            .into_iter()
-            .map(|plane| HullPlane {
-                normal: plane.normal,
-                dist: plane.dist,
-            })
-            .collect();
-
-        let clip_nodes = clip_nodes
-            .into_iter()
-            .map(|node| HullClipNode {
-                plane: node.plane,
-                children: node.children,
-            })
-            .collect();
+        let hull_data = build_hull(&planes, &clip_nodes, model.head_node[hull])?;
+        let point_hull = build_hull(&planes, &clip_nodes, model.head_node[0])?;
 
         Ok(Self {
-            hull: Hull::new(planes, clip_nodes, head_node),
-            head_node,
+            hull: hull_data,
+            point_hull,
+            head_node: model.head_node[hull],
         })
     }
 
@@ -84,6 +70,34 @@ impl BspWorld {
     }
 }
 
+fn build_hull(
+    planes: &[hl_formats::bsp::Plane],
+    clip_nodes: &[hl_formats::bsp::ClipNode],
+    head_node: i32,
+) -> Result<Hull> {
+    if head_node < 0 || head_node as usize >= clip_nodes.len() {
+        return Err(FormatError::InvalidData("BSP hull with no clip nodes"));
+    }
+
+    let planes = planes
+        .iter()
+        .map(|plane| HullPlane {
+            normal: plane.normal,
+            dist: plane.dist,
+        })
+        .collect();
+
+    let clip_nodes = clip_nodes
+        .iter()
+        .map(|node| HullClipNode {
+            plane: node.plane,
+            children: node.children,
+        })
+        .collect();
+
+    Ok(Hull::new(planes, clip_nodes, head_node))
+}
+
 impl TraceWorld for BspWorld {
     fn player_trace(
         &mut self,
@@ -95,6 +109,12 @@ impl TraceWorld for BspWorld {
         let mut trace = self.hull.trace(start, end);
         trace.ent = -1;
         trace
+    }
+
+    fn point_contents(&mut self, point: Vec3) -> (i32, i32) {
+        let contents = self.point_hull.point_contents(0, point);
+        // The world model has no separate `true` contents lump.
+        (contents, contents)
     }
 }
 
