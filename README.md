@@ -11,7 +11,7 @@ oráculo de comportamiento el **Half-Life original de Steam** instalado por el u
 
 | Fase | Descripción | Estado |
 |------|-------------|--------|
-| 1 | Entorno reproducible + base jugable | en curso |
+| 1 | Entorno reproducible + base jugable | **completada** (x86_64; ver `docs/fase1.md`) |
 | 2 | Línea base de referencia (oráculo) | pendiente |
 | 3 | Harness de paridad y ajuste | pendiente |
 | 4 | Migración incremental a Rust | pendiente |

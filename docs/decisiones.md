@@ -92,11 +92,16 @@ La paridad bit a bit depende de la precisión FP (x87 vs SSE) y del redondeo.
 
 **Decisión.** Fase 1 valida la base con **x86_64** (camino más corto y estable:
 SDL2/freetype/opus nativos, sin multilib). En cuanto funcione, se añade el build
-**i686** (multilib) y, en Fase 2/3, el build **MSVC x86** para comparar de verdad
-contra el original. La suite de paridad se corre sobre i686/MSVC x86, no sobre x86_64.
+**MSVC x86** para comparar de verdad contra el original. La suite de paridad se
+corre sobre MSVC x86, no sobre x86_64.
 
-**Consecuencias.** Dos/tres configuraciones que mantener; los scripts de build las
-parametrizan.
+**Hallazgo (2026-12-09).** El i686 Linux es inviable en Arch tal cual: `multilib`
+no empaqueta `lib32-sdl2` ni `lib32-mpg123`. Opciones: compilar SDL2 de 32 bits a
+mano, añadir una distro Ubuntu/Debian en WSL, o usar MSVC x86. Se elige MSVC x86
+(ADR-007) por ser además el compilador del oráculo.
+
+**Consecuencias.** Dos configuraciones que mantener (Linux x86_64 para iterar y
+herramientas; Windows x86 para paridad). Los scripts se parametrizan.
 
 ---
 
@@ -125,3 +130,41 @@ pesadas; los CSV de estado por frame son ligeros y auditables.
 **Decisión.** `traces/**/*.csv` y `*.json` se versionan; `traces/demos/` y
 `traces/raw/` quedan ignorados. El formato se especifica en `traces/FORMAT.md`
 (Fase 2).
+
+---
+
+## ADR-007 — Build de paridad x86: MSVC x86 en Windows
+
+**Fecha:** 2026-12-09
+**Estado:** aceptada (implementación en Fase 2)
+
+**Contexto.** El oráculo es `hl.exe` (PE x86, MSVC). Arch multilib no permite
+construir Xash3D/hlsdk i686 con SDL2 (faltan `lib32-sdl2`, `lib32-mpg123`).
+
+**Decisión.** El build de paridad será **Xash3D FWGS + hlsdk-portable compilados
+con MSVC x86** (Build Tools 2022, `-A Win32`), ejecutados sobre Windows con los
+assets del usuario. Se conserva el build Linux x86_64 para desarrollo, fuzzing,
+sanitizers y `nextest` (no para paridad numérica).
+
+**Alternativas.** Añadir Ubuntu WSL y usar `libsdl2-dev:i386` (fiel al prompt,
+pero otro entorno y no coincide con el compilador del oráculo); compilar SDL2
+i686 desde fuente (frágil).
+
+**Consecuencias.** Hay que resolver dependencias Windows (SDL2 dev para MSVC,
+posiblemente vía vcpkg o binario oficial de libsdl.org). Se documentará en Fase 2.
+
+---
+
+## ADR-008 — Configuración limpia para tests deterministas
+
+**Fecha:** 2026-12-09
+**Estado:** aceptada
+
+**Contexto.** La copia de `valve/` incluye el `config.cfg` y los `SAVE/` del
+usuario. Esos valores (sensibilidad, binds, cvars gráficas) alteran el cliente y
+no son reproducibles.
+
+**Decisión.** Para Fase 2/3, los escenarios de paridad usarán un `config.cfg` de
+referencia versionado en `parity/configs/` y arrancarán con `-nowriteconfig`, de
+modo que el estado del usuario no contamine las trazas. Los saves personales no
+se usarán.
