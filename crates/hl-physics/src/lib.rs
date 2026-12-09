@@ -1,31 +1,42 @@
-//! Núcleo de la física de jugador de GoldSrc, portado de `pm_shared`.
+//! GoldSrc player physics core, ported from `pm_shared`.
 //!
-//! En esta primera unidad se portan las funciones puras que no dependen del
-//! trazado contra el mundo: validación de velocidad, deslizamiento contra
-//! planos, fricción, aceleración (suelo y aire), gravedad, límite de
-//! bunny-jump, spline de agachado y roll de cámara. El movimiento completo
-//! (`PM_FlyMove`, `PM_WalkMove`, ladders, agua) necesita el trait de trazado y
-//! se añadirá en la siguiente unidad, reutilizando estas funciones.
+//! Units ported so far:
 //!
-//! Referencias de comportamiento: `pm_shared.c` de hlsdk-portable y el
-//! `pm_shared` de Xash3D FWGS. Los valores por defecto de `MoveVars` son los
-//! de Half-Life 1 (`sv_gravity 800`, `sv_friction 4`, etc.).
+//! - pure functions that do not need the world: velocity validation, clipping
+//!   against planes, friction, ground and air acceleration, gravity, the
+//!   bunny-jump cap, the duck spline and camera roll;
+//! - `PM_FlyMove` over the [`TraceWorld`] trait;
+//! - `PM_RecursiveHullCheck` and `PM_HullPointContents` over BSP clip nodes
+//!   ([`hull`]);
+//! - `PM_WalkMove` with stair stepping ([`walk`]).
 //!
-//! No se usa `unsafe` y no se altera ninguna mecánica: las fórmulas y el orden
-//! de las operaciones reproducen el original, incluidos sus redondeos.
+//! Ladders, water movement, ducking state and step sounds are not ported yet.
+//!
+//! Behaviour references: `pm_shared.c` from hlsdk-portable and `pm_shared`
+//! from Xash3D FWGS. The `MoveVars` defaults are Half-Life 1 values
+//! (`sv_gravity 800`, `sv_friction 4`, and so on).
+//!
+//! No `unsafe` is used and no mechanic is changed: formulas and operation
+//! order reproduce the original, including its rounding.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod hull;
+pub mod walk;
+
+pub use hull::{Hull, HullClipNode, HullPlane};
+pub use walk::{WalkMoveParams, WalkMoveResult, WalkMoveState, walk_move};
+
 use hl_math::{Vec3, angle_vectors};
 
-/// Umbral por debajo del cual una componente de velocidad se considera cero
-/// (`STOP_EPSILON` en el original).
+/// Threshold below which a velocity component is treated as zero
+/// (`STOP_EPSILON` in the original).
 pub const STOP_EPSILON: f32 = 0.1;
 
-/// Factor máximo de bunny-jump (`BUNNYJUMP_MAX_SPEED_FACTOR`).
+/// Maximum bunny-jump factor (`BUNNYJUMP_MAX_SPEED_FACTOR`).
 pub const BUNNYJUMP_MAX_SPEED_FACTOR: f32 = 1.7;
 
-/// Variables de movimiento (`movevars_t` en el original).
+/// Movement variables (`movevars_t` in the original).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoveVars {
     pub gravity: f32,
@@ -65,18 +76,18 @@ impl Default for MoveVars {
     }
 }
 
-/// Resultado de `PM_ClipVelocity`: velocidad corregida y tipo de bloqueo.
+/// Result of `PM_ClipVelocity`: corrected velocity and block type.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ClipResult {
     pub velocity: Vec3,
-    /// La normal tenía componente Z positiva: se trata de un suelo.
+    /// The normal had a positive Z component: this is a floor.
     pub floor: bool,
-    /// La normal no tenía componente Z: pared o escalón.
+    /// The normal had no Z component: this is a wall or step.
     pub wall: bool,
 }
 
-/// Informe de `PM_CheckVelocity` para poder registrar los mismos avisos que el
-/// original sin imprimir desde la física.
+/// `PM_CheckVelocity` report, so the engine can log the same warnings without
+/// printing from the physics code.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CheckVelocityReport {
     pub nan_velocity: [bool; 3],
@@ -85,7 +96,7 @@ pub struct CheckVelocityReport {
 }
 
 impl CheckVelocityReport {
-    /// `true` si hubo que corregir algo.
+    /// `true` when something had to be corrected.
     pub fn any(&self) -> bool {
         self.nan_velocity.iter().any(|v| *v)
             || self.nan_origin.iter().any(|v| *v)
@@ -93,8 +104,8 @@ impl CheckVelocityReport {
     }
 }
 
-/// Limita la velocidad a `max_velocity` y sustituye NaN por cero, como
-/// `PM_CheckVelocity`. Devuelve un informe para que el motor registre avisos.
+/// Clamps velocity to `max_velocity` and replaces NaN with zero, like
+/// `PM_CheckVelocity`. Returns a report so the engine can log warnings.
 pub fn check_velocity(
     velocity: &mut Vec3,
     origin: &mut Vec3,
@@ -124,10 +135,10 @@ pub fn check_velocity(
     report
 }
 
-/// Desliza la velocidad contra un plano, como `PM_ClipVelocity`.
+/// Slides velocity along a plane, like `PM_ClipVelocity`.
 ///
-/// `overbounce` es el factor de rebote: 1.0 para deslizar sin rebote, y
-/// `1.0 + bounce * (1 - friction)` en el caso de impacto contra pared.
+/// `overbounce` is the bounce factor: 1.0 slides without bounce, and
+/// `1.0 + bounce * (1 - friction)` is used for a wall impact.
 pub fn clip_velocity(input: Vec3, normal: Vec3, overbounce: f32) -> ClipResult {
     let angle = normal.z;
 
@@ -159,7 +170,7 @@ pub fn clip_velocity(input: Vec3, normal: Vec3, overbounce: f32) -> ClipResult {
     }
 }
 
-/// Parámetros de `PM_Friction`.
+/// `PM_Friction` parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrictionParams {
     pub on_ground: bool,
@@ -167,12 +178,12 @@ pub struct FrictionParams {
     pub move_friction: f32,
     pub edge_friction: f32,
     pub stop_speed: f32,
-    /// Multiplicador por jugador/trigger (`pmove->friction`).
+    /// Per-player or trigger multiplier (`pmove->friction`).
     pub player_friction: f32,
-    /// `trace.fraction` del sondeo de borde: 1.0 significa borde y activa
-    /// `edge_friction`; cualquier otro valor usa la fricción normal.
+    /// `trace.fraction` from the edge probe: 1.0 means an edge and enables
+    /// `edge_friction`; any other value uses normal friction.
     pub edge_trace_fraction: f32,
-    /// Si es distinto de cero, estamos en un salto de agua y no hay fricción.
+    /// When non-zero, we are in a water jump and there is no friction.
     pub water_jump_time: f32,
 }
 
@@ -192,10 +203,10 @@ impl Default for FrictionParams {
     }
 }
 
-/// Aplica fricción de suelo, como `PM_Friction`.
+/// Applies ground friction, like `PM_Friction`.
 ///
-/// El trazado que decide si estamos en un borde se hace fuera; aquí se recibe
-/// su `fraction` para que la función siga siendo pura y testeable.
+/// The trace that decides whether we are on an edge happens outside; its
+/// `fraction` is passed in so this function stays pure and testable.
 pub fn friction(velocity: Vec3, params: &FrictionParams) -> Vec3 {
     if params.water_jump_time != 0.0 {
         return velocity;
@@ -236,7 +247,7 @@ pub fn friction(velocity: Vec3, params: &FrictionParams) -> Vec3 {
     )
 }
 
-/// Parámetros de `PM_Accelerate`.
+/// `PM_Accelerate` parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AccelerateParams {
     pub accel: f32,
@@ -259,7 +270,7 @@ impl Default for AccelerateParams {
     }
 }
 
-/// Aceleración en suelo, como `PM_Accelerate`.
+/// Ground acceleration, like `PM_Accelerate`.
 pub fn accelerate(velocity: Vec3, wishdir: Vec3, wishspeed: f32, params: AccelerateParams) -> Vec3 {
     if params.dead || params.water_jump_time != 0.0 {
         return velocity;
@@ -279,10 +290,10 @@ pub fn accelerate(velocity: Vec3, wishdir: Vec3, wishspeed: f32, params: Acceler
     velocity + wishdir * accel_speed
 }
 
-/// Aceleración en aire, como `PM_AirAccelerate`.
+/// Air acceleration, like `PM_AirAccelerate`.
 ///
-/// El límite de 30 unidades del original es intencionado: es lo que hace
-/// posible el air-strafing y forma parte de la mecánica. No se toca.
+/// The original 30-unit cap is intentional: it is what makes air strafing
+/// possible and it is part of the mechanic. Do not change it.
 pub fn air_accelerate(
     velocity: Vec3,
     wishdir: Vec3,
@@ -308,7 +319,7 @@ pub fn air_accelerate(
     velocity + wishdir * accel_speed
 }
 
-/// Parámetros de gravedad.
+/// Gravity parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GravityParams {
     pub gravity: f32,
@@ -329,14 +340,14 @@ impl Default for GravityParams {
     }
 }
 
-/// Resultado de aplicar gravedad: velocidad y basevelocity Z consumida.
+/// Result of applying gravity: velocity and consumed basevelocity Z.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct GravityResult {
     pub velocity: Vec3,
     pub base_velocity_z: f32,
 }
 
-/// Aplica gravedad completa, como `PM_AddGravity`.
+/// Applies full gravity, like `PM_AddGravity`.
 pub fn add_gravity(velocity: Vec3, base_velocity_z: f32, params: &GravityParams) -> GravityResult {
     let mut velocity = velocity;
     velocity.z -= params.ent_gravity * params.gravity * params.frametime;
@@ -351,8 +362,8 @@ pub fn add_gravity(velocity: Vec3, base_velocity_z: f32, params: &GravityParams)
     }
 }
 
-/// Aplica media gravedad al principio del movimiento, como
-/// `PM_AddCorrectGravity`. El 0.5 es del original y no es un error.
+/// Applies half gravity at the start of movement, like
+/// `PM_AddCorrectGravity`. The 0.5 comes from the original and is not a bug.
 pub fn add_correct_gravity(
     velocity: Vec3,
     base_velocity_z: f32,
@@ -371,7 +382,7 @@ pub fn add_correct_gravity(
     }
 }
 
-/// Aplica la otra media gravedad al final del movimiento, como
+/// Applies the other half of gravity at the end of movement, like
 /// `PM_FixupGravityVelocity`.
 pub fn fixup_gravity_velocity(velocity: Vec3, params: &GravityParams) -> Vec3 {
     let mut velocity = velocity;
@@ -382,9 +393,9 @@ pub fn fixup_gravity_velocity(velocity: Vec3, params: &GravityParams) -> Vec3 {
     velocity
 }
 
-/// Limita la velocidad de bunny-jump, como `PM_PreventMegaBunnyJumping`.
+/// Caps bunny-jump speed, like `PM_PreventMegaBunnyJumping`.
 ///
-/// Es una mecánica del original: se reproduce tal cual.
+/// This is an original game mechanic: reproduce it exactly.
 pub fn prevent_mega_bunny_jumping(velocity: Vec3, maxspeed: f32) -> Vec3 {
     let max_scaled_speed = BUNNYJUMP_MAX_SPEED_FACTOR * maxspeed;
     if max_scaled_speed <= 0.0 {
@@ -400,14 +411,14 @@ pub fn prevent_mega_bunny_jumping(velocity: Vec3, maxspeed: f32) -> Vec3 {
     velocity * fraction
 }
 
-/// Curva de suavizado usada por el agachado, como `PM_SplineFraction`.
+/// Smoothing curve used by ducking, like `PM_SplineFraction`.
 pub fn spline_fraction(value: f32, scale: f32) -> f32 {
     let value = scale * value;
     let value_squared = value * value;
     3.0 * value_squared - 2.0 * value_squared * value
 }
 
-/// Roll de cámara, como `PM_CalcRoll`.
+/// Camera roll, like `PM_CalcRoll`.
 pub fn calc_roll(angles: Vec3, velocity: Vec3, rollangle: f32, rollspeed: f32) -> f32 {
     let right = angle_vectors(angles).right;
     let side = velocity.dot(right);
@@ -424,7 +435,7 @@ pub fn calc_roll(angles: Vec3, velocity: Vec3, rollangle: f32, rollspeed: f32) -
     side * sign
 }
 
-/// Reduce el punch angle, como `PM_DropPunchAngle`.
+/// Decays the punch angle, like `PM_DropPunchAngle`.
 pub fn drop_punch_angle(punchangle: Vec3, frametime: f32) -> Vec3 {
     let (direction, mut len) = punchangle.normalize();
     len -= (10.0 + len * 0.5) * frametime;
@@ -432,33 +443,33 @@ pub fn drop_punch_angle(punchangle: Vec3, frametime: f32) -> Vec3 {
     direction * len
 }
 
-/// `MOVETYPE_WALK` del motor.
+/// Engine `MOVETYPE_WALK`.
 pub const MOVETYPE_WALK: i32 = 3;
 
-/// `MAX_CLIP_PLANES` del original.
+/// Original `MAX_CLIP_PLANES`.
 pub const MAX_CLIP_PLANES: usize = 5;
 
-/// `PM_NORMAL`: trazado ordinario contra el mundo y las entidades sólidas.
+/// `PM_NORMAL`: ordinary trace against the world and solid entities.
 pub const PM_NORMAL: i32 = 0x0000_0000;
 
-/// Resultado de un trazado de jugador (`pmtrace_t` en el original).
+/// Result of a player trace (`pmtrace_t` in the original).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TraceResult {
-    /// El trazado empezó y terminó dentro de un sólido.
+    /// The trace started and ended inside a solid.
     pub all_solid: bool,
-    /// El punto de partida estaba dentro de un sólido.
+    /// The start point was inside a solid.
     pub start_solid: bool,
-    /// Fracción del recorrido completada, en `[0, 1]`.
+    /// Fraction of the path completed, in `[0, 1]`.
     pub fraction: f32,
-    /// Posición final del trazado.
+    /// Final trace position.
     pub end_pos: Vec3,
-    /// Normal del plano golpeado.
+    /// Normal of the plane that was hit.
     pub plane_normal: Vec3,
-    /// Grupo de impacto (solo modelos de estudio).
+    /// Hit group (studio models only).
     pub hit_group: i32,
-    /// Índice de la entidad golpeada, `-1` si es el mundo.
+    /// Index of the entity that was hit, `-1` for the world.
     pub ent: i32,
-    /// Velocidad de impacto que se guarda al añadir el toque.
+    /// Impact velocity stored when the touch is added.
     pub delta_velocity: Vec3,
 }
 
@@ -477,44 +488,44 @@ impl Default for TraceResult {
     }
 }
 
-/// Fuente de trazados contra el mundo y las entidades.
+/// Source of traces against the world and entities.
 ///
-/// En el original estas operaciones viven en `playermove_t`; separarlas en un
-/// trait permite probar la física sin motor y sustituir el trazado real por
-/// uno de prueba.
+/// In the original these operations live in `playermove_t`; separating them
+/// into a trait lets physics be tested without the engine and lets a test
+/// trace source replace the real one.
 pub trait TraceWorld {
-    /// Equivalente a `PM_PlayerTrace(start, end, flags, ignore_ent)`.
+    /// Equivalent to `PM_PlayerTrace(start, end, flags, ignore_ent)`.
     fn player_trace(&mut self, start: Vec3, end: Vec3, flags: i32, ignore_ent: i32) -> TraceResult;
 }
 
-/// Estado mutable de `PM_FlyMove`.
+/// Mutable state of `PM_FlyMove`.
 pub struct FlyMoveState<'a> {
     pub origin: Vec3,
     pub velocity: Vec3,
     pub frametime: f32,
-    /// `movetype` del jugador.
+    /// Player `movetype`.
     pub movetype: i32,
-    /// `true` si `onground != -1`.
+    /// `true` when `onground != -1`.
     pub on_ground: bool,
-    /// Multiplicador de fricción del jugador (`pmove->friction`), no la
-    /// fricción global de `movevars`.
+    /// Player friction multiplier (`pmove->friction`), not the global
+    /// `movevars` friction.
     pub player_friction: f32,
-    /// Rebote global (`movevars.bounce`).
+    /// Global bounce (`movevars.bounce`).
     pub bounce: f32,
-    /// Lista de toques, con deduplicación por entidad.
+    /// Touch list, de-duplicated by entity.
     pub touched: &'a mut Vec<TraceResult>,
 }
 
-/// Resultado de `PM_FlyMove`: estado actualizado y máscara de bloqueo.
+/// `PM_FlyMove` result: updated state and block mask.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlyMoveResult {
     pub origin: Vec3,
     pub velocity: Vec3,
-    /// `1` = suelo, `2` = pared/escalón; pueden combinarse.
+    /// `1` = floor, `2` = wall/step; the bits can combine.
     pub blocked: i32,
 }
 
-/// Añade un toque si la entidad no estaba ya en la lista, como
+/// Adds a touch when the entity is not already in the list, like
 /// `PM_AddToTouched`.
 pub fn add_to_touched(
     touched: &mut Vec<TraceResult>,
@@ -530,12 +541,11 @@ pub fn add_to_touched(
     true
 }
 
-/// Movimiento sólido con deslizamiento por múltiples planos, como
-/// `PM_FlyMove`.
+/// Solid movement with sliding along multiple planes, like `PM_FlyMove`.
 ///
-/// Reproduce el orden de operaciones del original, incluidos los cuatro
-/// rebotes máximos, el caso especial de un único plano en `MOVETYPE_WALK` y la
-/// parada en aristas. No modifica mecánicas.
+/// Reproduces the original operation order, including the four maximum
+/// bounces, the single-plane special case in `MOVETYPE_WALK` and the stop at
+/// edges. It does not change any mechanic.
 pub fn fly_move(state: &mut FlyMoveState<'_>, world: &mut impl TraceWorld) -> FlyMoveResult {
     let numbumps = 4;
     let mut blocked = 0;
@@ -616,7 +626,7 @@ pub fn fly_move(state: &mut FlyMoveState<'_>, world: &mut impl TraceWorld) -> Fl
             velocity = new_velocity;
             original_velocity = new_velocity;
         } else {
-            // Busca un plano contra el que la velocidad no penetre.
+            // Look for a plane that the velocity does not penetrate.
             let mut clipped = None;
             for i in 0..numplanes {
                 let candidate = clip_velocity(original_velocity, planes[i], 1.0).velocity;
@@ -850,7 +860,7 @@ mod tests {
         assert_vec(result, Vec3::new(8.5, 0.0, 0.0));
     }
 
-    /// Mundo de prueba que devuelve siempre el mismo plano y fracción.
+    /// Test world that always returns the same plane and fraction.
     struct PlaneWorld {
         normal: Vec3,
         fraction: f32,
