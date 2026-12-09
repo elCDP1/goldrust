@@ -53,8 +53,18 @@ for scenario in parity/escenarios/*.scn; do
     continue
   fi
 
+  # An oracle capture records the exact usercmd stream; replay that instead of
+  # the scenario's synthetic input so both traces see the same commands.
+  raw="traces/raw/$name.oracle.csv"
   rm -f "$actual"
-  if ! "$BIN" run --assets "$ASSETS" --scenario "$scenario" --out "$actual" >/dev/null; then
+  if [ -f "$raw" ]; then
+    if ! "$BIN" replay --assets "$ASSETS" --oracle "$raw" --out "$actual" >/dev/null; then
+      echo "failed   $name (the Rust replay did not produce a trace)"
+      failed=$((failed + 1))
+      failed_names+=("$name")
+      continue
+    fi
+  elif ! "$BIN" run --assets "$ASSETS" --scenario "$scenario" --out "$actual" >/dev/null; then
     echo "failed   $name (the Rust run did not produce a trace)"
     failed=$((failed + 1))
     failed_names+=("$name")
@@ -62,7 +72,11 @@ for scenario in parity/escenarios/*.scn; do
   fi
 
   if [ ! -f "$reference" ]; then
-    echo "blocked  $name (no reference trace in traces/reference/)"
+    if [ -f "$raw" ]; then
+      echo "blocked  $name (raw capture exists; run scripts/oracle/import_all.sh)"
+    else
+      echo "blocked  $name (no reference trace in traces/reference/)"
+    fi
     blocked=$((blocked + 1))
     continue
   fi

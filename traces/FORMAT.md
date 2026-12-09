@@ -32,9 +32,10 @@ tick,ox,oy,oz,vx,vy,vz,px,py,pz,buttons,onground,waterlevel,ducking,movetype,onl
 1,484,318,-204,28.84,0,0,0,0,0,8,0,0,0,3,0,0,0x11ac05d2
 ```
 
-- Lines starting with `#` are metadata: `key=value`, no spaces around `=`.
-- The metadata block ends at the header line. Required keys: `hl-pmtrace`,
-  `map`, `scenario`, `msec`, `source` (`reference` or `goldrust`).
+- The first line is `# hl-pmtrace v1`. The other metadata lines are
+  `key=value`, no spaces around `=`. Required keys: `map`, `scenario`, `msec`,
+  `source` (`reference` or `goldrust`).
+- The metadata block ends at the header line.
 - One line per simulation tick. `tick` starts at 0 and increases by 1.
 - Floats are written with `{:.6}`. Integers are decimal. `checksum` is
   `0x` plus eight lowercase hex digits.
@@ -55,12 +56,24 @@ tick,ox,oy,oz,vx,vy,vz,px,py,pz,buttons,onground,waterlevel,ducking,movetype,onl
 | `movetype` | `pmove->movetype` | exact |
 | `onladder` | `1` when `PM_Ladder` found a ladder | exact |
 | `touched` | sorted entity indices touched this tick, `;` separated | exact |
-| `checksum` | FNV-1a over the origin and velocity `f32` bits | exact |
+| `checksum` | FNV-1a over the origin and velocity `f32` bits | informational |
 
 Integer and flag fields must match exactly. Floats use one tolerance for the
 whole file; the default 0.01 unit is smaller than one Hammer unit and is the
 tolerance proposed for review. A test may pass a different `--tol` only when
 the trace metadata records why.
+
+The `checksum` is derived from the floats. The comparator counts ticks whose
+checksum differs and prints `bitwise drift: N/M ticks...`, but a bit-level
+difference does not fail the tolerance check: it shows drift below the printed
+precision. A trace can pass within tolerance and still drift; both facts are
+reported.
+
+`msec` is the nominal tick length. An oracle capture replays the reference
+build's own usercmd stream, which can contain a few 0 ms ticks while the client
+stalls; the per-tick `msec` lives in the raw capture (`traces/raw/`, ignored by
+Git), and the v1 file cannot be replayed without it. The Rust trace is produced
+by `hl-pmtrace replay` from that raw capture, not from a synthetic scenario.
 
 A divergence is a **bug**, a **mechanic** (intended, documented) or
 **unknown**. Unknown divergences are never accepted silently.

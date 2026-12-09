@@ -43,19 +43,37 @@ zero velocity, no config files.
 
 ## Capturing a scenario on the oracle
 
-The reference trace must come from the original engine, not from the Rust
-build:
+The reference trace comes from the original movement code, not from the Rust
+build. `patches/0001-oracle-pmove-trace.patch` adds a runtime-opt-in hook at
+the end of `PM_Move` in `pm_shared.c`; the build is a **copy** of
+hlsdk-portable, never `vendor/` itself.
 
-1. Start the original game on `c1a0` (`map c1a0` in the console).
-2. Load the clean config from `configs/` so no `autoexec.cfg`, skill or
-   sensitivity setting changes the movement.
-3. Apply the same `msec`, origin and button sequence as the scenario.
-4. Write the fields of `traces/FORMAT.md` for each tick into
-   `traces/reference/<scenario>.csv`.
+```bash
+# inside WSL, where the Linux reference engine lives
+bash scripts/oracle/capture_all.sh stand_still walk_forward jump
+bash scripts/oracle/import_all.sh          # raw -> traces/reference/*.csv
+```
 
-The capture tool for step 3–4 is the remaining blocker: the MSVC x86 build of
-Xash3D and the hlsdk trace hook do not exist yet (see `WORKSPACE.md` §8). Until
-then every scenario is `blocked`, and this harness says so instead of passing.
+What the pipeline does:
+
+1. copies `vendor/hlsdk-portable` to `/tmp/gr-oracle-hlsdk` and applies the
+   hook (`scripts/oracle/patch_pm_shared.py`);
+2. builds `hl_amd64.so` and swaps it into `assets/valve/dlls/` for the run,
+   restoring the previous library on exit;
+3. starts the client under Xvfb on `c1a0` with `+host_framerate 0.05`, so the
+   server ticks at 50 ms, drives one input pattern, and quits;
+4. the hook writes `traces/raw/<name>.oracle.csv`: the start state, the
+   movevars, and per tick the **server's** usercmd and the post-move state;
+5. `hl-pmtrace import` writes `traces/reference/<name>.csv` (v1), and
+   `hl-pmtrace replay` feeds the same usercmds to the Rust step.
+
+The hook is off unless `GOLDRUST_ORACLE_PATH` is set, so the same build plays
+normally. Client prediction rows are ignored (`pmove->server` filter), so the
+trace is server-authoritative and is not recorded twice.
+
+Input timing is wall-clock; that is harmless, because the recorded usercmd
+stream is replayed exactly. `host_framerate 0.05` gives 50 ms ticks (the server
+chops commands longer than 50 ms).
 
 ## Scenarios
 
@@ -70,3 +88,7 @@ then every scenario is `blocked`, and this harness says so instead of passing.
 | `wall` | collision against the world |
 | `bhop` | bunny hop with a jump on every landing |
 | `crouch` | duck hull, duck timer, standing up |
+
+When `traces/raw/<scenario>.oracle.csv` exists, the harness replays that
+oracle's usercmds instead of the scenario file, so both traces see the same
+commands. The scenario file is used only for scenarios without a capture yet.
