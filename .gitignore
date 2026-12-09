@@ -1,0 +1,110 @@
+# =============================================================================
+# goldrust — ficheros que NUNCA deben entrar en git
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Assets propiedad de Valve (solo copia local del usuario; jamás al repo)
+# -----------------------------------------------------------------------------
+assets/
+/valve/
+*.pak
+*.wad
+*.bsp
+*.mdl
+*.vvd
+*.vtx
+*.ani
+*.spr
+*.wav
+*.mp3
+*.dem
+*.res
+*.lmp
+*.tga
+*.mip
+*.vdf
+*.scr
+steam.inf
+steam_appid.txt
+
+# Binarios originales de Valve (referencia de análisis; no redistribuir)
+hl.exe
+hlds.exe
+hltv.exe
+hw.dll
+sw.dll
+swds.dll
+hl.dll
+client.dll
+GameUI.dll
+particleman.dll
+director.dll
+tier0.dll
+vstdlib.dll
+vgui.dll
+vgui2.dll
+FileSystem_Stdio.dll
+DemoPlayer.dll
+Core.dll
+chromehtml.dll
+libcef.dll
+icudt.dll
+steam_api.dll
+SDL2.dll
+Mss32.dll
+a3dapi.dll
+avcodec-53.dll
+avformat-53.dll
+avutil-51.dll
+binkawin.asi
+mssmp3.asi
+mssvoice.asi
+proxy.dll
+
+# -----------------------------------------------------------------------------
+# Análisis local (REA/Ghidra) — no versionamos pseudocódigo ni volcados
+# -----------------------------------------------------------------------------
+analysis/
+
+# -----------------------------------------------------------------------------
+# Trazas pesadas (las demos y volcados crudos no se versionan; los CSV sí)
+# -----------------------------------------------------------------------------
+traces/demos/
+traces/raw/
+traces/*.zip
+
+# -----------------------------------------------------------------------------
+# Artefactos de build
+# -----------------------------------------------------------------------------
+**/build/
+build/
+**/target/
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.so
+*.dylib
+
+# -----------------------------------------------------------------------------
+# Herramientas / editores / sistema
+# -----------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.swp
+*~
+.vscode/
+.idea/
+.vs/
+*.user
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+.cache/
