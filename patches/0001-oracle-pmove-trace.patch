@@ -1,7 +1,7 @@
 # Goldrust oracle trace hook for hlsdk-portable pm_shared.c
 #
 # Apply to a COPY of the tree (never vendor/ directly):
-#   patch --binary -p1 < patches/0001-oracle-pmove-trace.patch
+#   patch -l -p1 < patches/0001-oracle-pmove-trace.patch   (-l ignores line endings)
 # or run scripts/oracle/build_linux.sh, which uses
 # scripts/oracle/patch_pm_shared.py (idempotent, same edits).
 #
