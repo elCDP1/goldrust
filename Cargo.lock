@@ -37,6 +37,7 @@ version = "0.0.0"
 name = "hl-physics"
 version = "0.0.0"
 dependencies = [
+ "hl-formats",
  "hl-math",
 ]
 

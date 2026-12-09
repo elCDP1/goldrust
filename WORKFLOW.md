@@ -96,8 +96,9 @@ git remote add origin <repository-url>
 git push -u origin main
 ```
 
-> **The agent never pushes and never configures the remote.** It only reports
-> that commits are ready. The user decides and runs the push.
+> **The agent commits and pushes every work message** (AGENTS.md §2.9). It
+> pushes only the current branch to its upstream, with a normal
+> `git push` and no force.
 
 ### 2.3 Assets
 
@@ -234,7 +235,7 @@ Rules:
   `git push --force` need explicit confirmation.
 - Prefer `revert` and `restore` to rewriting history.
 - Create a rescue branch or tag before any destructive operation.
-- The agent never pushes.
+- The agent pushes normally after each work message and never force-pushes.
 
 ### 4.6 Find the commit that broke something
 
@@ -375,7 +376,7 @@ technical dependencies behind these milestones are in
    - what failed or could not be verified;
    - what comes next;
    - which decision the user must make;
-   - whether local commits are ready to push (never push).
+   - the commit hash and the push result (remote and branch).
 
 ### 7.1 Report template
 
@@ -388,7 +389,7 @@ technical dependencies behind these milestones are in
 **Failed / not verified:** ...
 **Next:** ...
 **Decision needed:** ...
-**Commits ready to push:** yes/no (the user pushes)
+**Commit / push:** `<hash>` on `<remote>/<branch>`, pushed / failed
 ```
 
 ---

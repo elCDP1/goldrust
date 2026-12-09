@@ -10,3 +10,4 @@ publish.workspace = true
 
 [dependencies]
 hl-math = { path = "../hl-math" }
+hl-formats = { path = "../hl-formats" }

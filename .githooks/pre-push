@@ -6,8 +6,8 @@
 #
 # Enable with: git config core.hooksPath .githooks
 #
-# Note: this hook is a safety net for the user. The agent does not push
-# (AGENTS.md rule).
+# The agent pushes after every work message (AGENTS.md §2.9); this hook is the
+# last gate before the upload.
 
 set -euo pipefail
 

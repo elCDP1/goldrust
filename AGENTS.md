@@ -125,20 +125,27 @@ colours, palette, lightmaps, filtering, sprites, models and blending.
 - Do not disable system protections (Defender, SmartScreen, SELinux).
 - Do not add telemetry, analytics or unrequested network access.
 
-### 2.8 Git and the remote
+### 2.8 Git, the remote and pushing
 
-- The agent **never** runs `git push` and never configures the remote.
-- The user creates and links the GitHub repository.
-- The agent makes local commits and local tags only, and reports when work is
-  ready to push.
+- The agent commits its work and **pushes it to the configured remote** at the
+  end of every work message. Both steps are mandatory.
+- Push with a normal, non-destructive `git push` to the upstream branch of the
+  current branch. Do not invent a remote or push to another branch.
+- Never use `--force` or `--force-with-lease`, never amend, and never rewrite
+  history.
+- Before pushing, list the outgoing commits. If the branch holds unpublished
+  commits that this work did not create, check that they belong to the project
+  agent work. Do not publish unrelated user work.
+- If the push fails, keep the commit, report the exact error and the commit
+  hash, and state that it is not published. Do not force the push.
 - Destructive operations (`git reset --hard`, `git clean -fd`, deleting
-  branches or tags, `git push --force`) need explicit user confirmation.
+  branches or tags) need explicit user confirmation.
 
-### 2.9 Mandatory commit policy for every work message
+### 2.9 Mandatory commit and push policy for every work message
 
 Every work message that changes files **must** end with a Git commit of those
-files. This is a permanent rule, not a suggestion. A work message is one
-finished response to the user, not one tool call.
+files **and a push of that commit**. This is a permanent rule, not a suggestion.
+A work message is one finished response to the user, not one tool call.
 
 Required order:
 
@@ -150,20 +157,27 @@ Required order:
 5. Review the staged diff.
 6. Commit with a clear message and a conventional prefix (`feat:`, `fix:`,
    `test:`, `docs:`, `refactor:`, `perf:`, `chore:`).
-7. Verify the commit and report its hash.
+7. Verify the commit.
+8. Check the branch, its upstream and the outgoing commit list.
+9. Push the branch to its upstream with a normal `git push`.
+10. Verify that the remote contains the pushed commit.
+11. Report the commit hash, the remote, the branch and the push result.
 
 Rules:
 
-- Do not end a message with your own uncommitted work.
-- Do not make an empty commit when nothing changed; say so instead.
+- Do not end a message with your own uncommitted or unpublished work, when a
+  push is possible.
+- Do not make an empty commit when nothing changed; say so instead. Still push
+  earlier project-agent commits that are unpublished.
 - If a check fails, report it and commit the work as a clearly named
   checkpoint. Never hide or discard it.
 - Never commit assets, binaries, credentials, secrets, build output or anything
   inside `vendor/`.
-- Never amend, force-push or rewrite history, and never push without an
-  explicit user request.
-- If hooks, identity or a lock prevent the commit, stop and report the exact
-  error. Do not fake an author identity.
+- Never amend, force-push or rewrite history, and never push to a branch that
+  is not the current branch's upstream.
+- If hooks, identity, authentication, the network or a lock prevent the commit
+  or the push, stop and report the exact error and the commit hash. Do not fake
+  an author identity.
 
 ### 2.10 Stop and ask
 
@@ -348,8 +362,8 @@ End each session with a short report:
 3. What failed or could not be verified.
 4. What comes next.
 5. Which decision, if any, needs the user.
-6. The commit hash created for this work message.
-7. Whether local commits are ready to push (never push them).
+6. The commit hash, the remote, the branch and the push result.
+7. Any commit that stayed unpublished, with the exact reason.
 
 No decoration and no unjustified optimism. If a command did not run, do not
 say it passed.

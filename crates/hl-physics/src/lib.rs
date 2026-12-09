@@ -8,7 +8,8 @@
 //! - `PM_FlyMove` over the [`TraceWorld`] trait;
 //! - `PM_RecursiveHullCheck` and `PM_HullPointContents` over BSP clip nodes
 //!   ([`hull`]);
-//! - `PM_WalkMove` with stair stepping ([`walk`]).
+//! - `PM_WalkMove` with stair stepping ([`walk`]);
+//! - a trace world built from a real BSP collision hull ([`bsp`]).
 //!
 //! Ladders, water movement, ducking state and step sounds are not ported yet.
 //!
@@ -21,9 +22,11 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod bsp;
 pub mod hull;
 pub mod walk;
 
+pub use bsp::BspWorld;
 pub use hull::{Hull, HullClipNode, HullPlane};
 pub use walk::{WalkMoveParams, WalkMoveResult, WalkMoveState, walk_move};
 
