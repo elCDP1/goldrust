@@ -1,0 +1,16 @@
+[submodule "vendor/xash3d-fwgs"]
+	path = vendor/xash3d-fwgs
+	url = https://github.com/FWGS/xash3d-fwgs
+	ignore = all
+[submodule "vendor/hlsdk-portable"]
+	path = vendor/hlsdk-portable
+	url = https://github.com/FWGS/hlsdk-portable
+	ignore = all
+[submodule "vendor/halflife"]
+	path = vendor/halflife
+	url = https://github.com/ValveSoftware/halflife
+	ignore = all
+[submodule "vendor/rehlds"]
+	path = vendor/rehlds
+	url = https://github.com/rehlds/ReHLDS
+	ignore = all
