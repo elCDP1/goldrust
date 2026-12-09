@@ -11,11 +11,11 @@ This file is the live project state. Update it at the end of every session
 | Milestone | State | Evidence |
 |---|---|---|
 | H0. Structure, governance and environment | **closed** | `AGENTS.md`, `WORKSPACE.md`, `WORKFLOW.md`, 9-crate workspace, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` on `a7c6528`; later fix in `a6ac6d7` |
-| H1. Playable C/C++ base | **done (x86_64)**; MSVC x86 pending | `docs/fase1.md`: Xash3D + hlsdk-portable load `c1a0`, movement, shooting, save/load |
-| H2. Oracle baseline | pending | — |
+| H1. Playable C/C++ base | **done (x86_64 and MSVC x86)** | `docs/fase1.md` for x86_64; `scripts/build-reference-x86.ps1` builds `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll`, `xash_ded.dll` (PE32 i386) on Windows |
+| H2. Oracle baseline | **in progress**: format, runner, comparator and 9 scenarios exist; capture blocked | `traces/FORMAT.md`, `crates/hl-physics/src/bin/hl-pmtrace.rs`, `parity/run_parity.sh`, `traces/goldrust/*.csv`. No oracle trace: no capture hook in the reference build |
 | H3. Catalogued differences | pending | — |
 | H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR (v1/v2), WAV and MDL (studio v10 plus `IDSQ` groups) with unit tests and validation over 125 maps, 9 WADs, 384 sprites, 2,542 sounds and 323 model files in `assets/`. DEM pending |
-| H5. `hl-math` + `hl-physics` | **in progress** | `hl-math` complete (14 tests); `hl-physics` has the pure `pm_shared` core, `PM_FlyMove`, hull collision, `PM_WalkMove`, a BSP hull world and water movement (38 tests, `c1a0` checked). Ladders pending |
+| H5. `hl-math` + `hl-physics` | **implementation complete, parity unverified** | `hl-math` complete (14 tests). `hl-physics`: pure `pm_shared` core, complete player step (`PM_PlayerMove` order), hulls from nodes and clip nodes, water, ladders, duck state, entity and brush-model collision, touch list; 82 tests including 8 real-map tests over 125 maps |
 | H6. `hl-engine` | pending | — |
 | H7. `hl-game` | pending | — |
 | H8. `hl-render` | pending | — |
@@ -30,13 +30,13 @@ This file is the live project state. Update it at the end of every session
 | Rust workspace | builds (`cargo check --workspace`) | 9 crates; edition 2024; `hl-bin` is a stub that exits with code 1 |
 | Formats (`hl-formats`) | BSP30, WAD3, PAK, SPR, WAV and MDL | H4: reads validated (no panic on truncated files), `Reader` with bounds checks, `tests/assets_smoke.rs`. MDL covers studio v10 (bones, sequences, textures with palette, body parts, triangle command streams, attachments) and `IDSQ` sequence groups. DEM pending |
 | Maths (`hl-math`) | base ported | H5: `Vec3`, operators, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transposes of each other, as in the original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
-| Physics (`hl-physics`) | pure core ported | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, `friction`, `accelerate`, `air_accelerate`, gravity (full/correct/fixup), `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` trait and `PM_FlyMove` with `add_to_touched`; plus `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull) and `walk` (`PM_WalkMove` with stair step); `BspWorld` builds hull 0 to 3 of a map model and implements `TraceWorld`. 32 tests, including `c1a0`: the four hulls build and the spawn origin stands on a floor; `water` ports `PM_InWater`, `PM_CheckWater` and `PM_WaterMove` (6 tests). Ladders pending |
+| Physics (`hl-physics`) | complete player step | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, friction, gravity variants, `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` and `PM_FlyMove`; `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull); `walk` (`PM_WalkMove` with stair step); `bsp` (hull 0 from nodes, hulls 1–3 from clip nodes, `BspWorld`); `water` (`PM_InWater`, `PM_CheckWater`, `PM_WaterMove`); `collision` (`CollisionWorld`, `PhysEntity`, rotated brush hulls, ignore list, trace flags, `PM_TestPlayerPosition`); `ladder` (`PM_Ladder`, `PM_LadderMove`); `duck` (`PM_Duck`, `PM_UnDuck`, timer, spline, stuck fix); `position` (`PM_CatagorizePosition`); `player_move` (ordered `PM_PlayerMove`, water jump, jump). 82 tests, 8 of them on 125 real maps. `PM_CheckStuck`, studio hitboxes, `SOLID_CUSTOM`, step sounds and triggers stay outside the crate |
 | Network (`hl-net`) | empty | H11 |
 | Game (`hl-game`) | empty | H7 |
 | Engine (`hl-engine`) | empty | H6 |
 | Render (`hl-render`) | empty | H8 |
 | FFI (`hl-ffi`) | empty | removed in H9 |
-| Parity | not implemented | `parity/run_parity.sh` fails on purpose |
+| Parity | infrastructure complete, oracle blocked | `parity/run_parity.sh` runs 9 scenarios with `hl-pmtrace` and exits 1 while any is `blocked`; `traces/goldrust/` holds the Rust traces |
 
 ## Verified environment
 
@@ -46,9 +46,12 @@ This file is the live project state. Update it at the end of every session
 - `just` 1.59.0, `cargo-nextest`, `cargo-deny` (0.19) and `cargo-audit`
   installed.
 - `cargo check --workspace`, `clippy -D warnings`, `cargo fmt --check`,
-  `cargo nextest run --no-tests=pass` (84 tests), `cargo deny check` and
-  `cargo audit` all pass.
-- MSVC Build Tools 2022 (x86 parity build planned).
+  `cargo nextest run --no-tests=pass` (82 tests with the local assets),
+  `cargo deny check` and `cargo audit` all pass.
+- MSVC Build Tools 2022 in `C:\BuildTools` (MSVC 14.4, Windows SDK 10.0.26100,
+  x86 and x64 tools). `scripts/build-reference-x86.ps1` builds the 32-bit
+  reference tree; SDL2 2.30.9 development files are in `build/sdl2/`
+  (git-ignored, downloaded from libsdl.org).
 - Local assets in `assets/` (538 MB, 4325 files, SHA256 manifest in
   `docs/assets-manifest.txt`); path declared in `config.local.toml` (ignored).
 - Vendor commits pinned in `docs/vendor-pins.md`.
@@ -56,11 +59,16 @@ This file is the live project state. Update it at the end of every session
 ## Technical debt and known warnings
 
 - `just check` cannot pass yet: the parity suite (`parity/run_parity.sh`)
-  fails on purpose until H2/H3. The other gates are green.
+  fails while every scenario is `blocked`, because no oracle trace exists. The
+  other gates are green.
+- The reference x86 build has no per-tick `pmove` capture. `xash3d.exe` is a
+  GUI-subsystem binary, so a stdin pipe cannot drive its console. The capture
+  method (patch from `patches/` or usercmd replay) needs a decision first.
 - `cargo-criterion`, `cargo-fuzz`, `cargo-llvm-cov`, `cargo-flamegraph`,
   `cargo-udeps`, `cbindgen` and `bindgen-cli` are not installed; add them when
   the matching milestone needs them.
-- No MSVC x86 build of Xash3D + hlsdk yet; the Phase 1 build is Linux x86_64.
+- The MSVC x86 engine build needs `--enable-soft` because disabling every
+  renderer leaves `ref_common.c` with a zero-length name array (C2466).
 - Untriaged Phase 1 warnings: `SV_LoadProgs: couldn't get physics API`,
   missing `HUD_GetRenderInterface` exports, `hud.txt (257 should be 247)`.
 - The `rust/` directory from Phase 1 is obsolete: the workspace lives at the
@@ -92,6 +100,8 @@ This file is the live project state. Update it at the end of every session
 
 ## Next step
 
-H5: `PM_LadderMove` on the BSP hull world. Then the DEM parser.
-Numeric physics parity stays blocked on the oracle baseline (H2), which needs
-the MSVC x86 build and deterministic traces from the original.
+H2: implement the per-tick oracle capture on the MSVC x86 build and turn the
+nine `blocked` scenarios into `passed`. Then choose map spots for water, ladder
+and ceiling scenarios, and add the DEM parser (H4).
+Numeric physics parity stays unverified until the oracle traces exist; no
+amount of green unit tests changes that.

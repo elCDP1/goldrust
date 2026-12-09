@@ -314,6 +314,12 @@ profile, not intuition.
 One goal per commit. Do not mix a large refactor with a behaviour change. Do
 not leave the tree broken at the end of a session.
 
+Work in **Extended Engineering Work Packages** (`WORKFLOW.md` §1.1): a
+coherent slice with its integration, tests, real-asset checks and
+documentation, finished before you report. Do not end a work message because
+one function compiles or one unit test passes. If a package cannot be finished,
+state the exact blocker and commit the integrated part that is verified.
+
 Details of branches, checkpoints, hooks and the full quality gate are in
 [`WORKFLOW.md`](WORKFLOW.md).
 

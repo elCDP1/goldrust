@@ -231,3 +231,62 @@ operations).
 **Consequences.** The agent may install tools and download development
 binaries while disk space allows, but never Valve assets. Every new tool is
 documented in `AGENTS.md` and its licence is audited.
+
+---
+
+## ADR-011 — Trace format v1: one CSV per scenario with a metadata header
+
+**Date:** 2026-12-09
+**State:** `PENDING HUMAN REVIEW` (implemented and reversible)
+
+**Context.** ADR-006 accepted versioned CSV/JSON traces and left the concrete
+format to Phase 2. The comparison only needs per-tick physics state, but the
+tooling must stay readable and diffable in Git.
+
+**Decision (proposed).** One file per scenario, `traces/<source>/<scenario>.csv`.
+A `# key=value` header carries `hl-pmtrace=v1`, `map`, `scenario`, `msec` and
+`source`; the next line is the column header; then one row per tick with
+`tick`, origin, velocity, angles, `buttons`, `onground`, `waterlevel`,
+`ducking`, `movetype`, `onladder`, `touched` and an FNV-1a `checksum` over the
+origin and velocity `f32` bits. Full text: `traces/FORMAT.md`.
+
+Comparison: integer and flag columns exact; float columns within `--tol`
+(default 0.01 unit).
+
+**Alternatives.** Metadata as a separate JSON file (the earlier sketch): two
+files per scenario and a JSON parser in a dependency-free crate. Binary or
+MessagePack traces: smaller, not reviewable in a diff.
+
+**Consequences.** The metadata lives inside the CSV, so the file is
+self-describing and a single `git diff` shows both the scenario and the
+numbers. Gameplay columns (`health`, `armor`, `weapon`, `ammo`,
+`entity_count`) extend v1 when `hl-game` exists. Review can reject this format
+before more scenarios are captured.
+
+---
+
+## ADR-012 — The MSVC x86 reference build is a script with a local SDL2 tree
+
+**Date:** 2026-12-09
+**State:** accepted
+
+**Context.** ADR-007 chose MSVC x86 for the parity reference but left the
+Windows dependencies open. The machine has Build Tools 2022 in `C:\BuildTools`
+with x86 tools and SDK 10.0.26100, but no SDL2 development files.
+
+**Decision.** `scripts/build-reference-x86.ps1` imports `vcvars32` and builds
+hlsdk-portable and Xash3D FWGS for x86. It needs a 32-bit SDL2 development
+tree, downloaded from the official libsdl.org release into `build/sdl2/`
+(git-ignored). The engine is configured with `--enable-soft --disable-gl`:
+no GL context is needed, and disabling every renderer leaves `ref_common.c`
+with a zero-length renderer-name array (MSVC C2466).
+
+**Alternatives.** MinGW x86 (a different compiler family from the oracle),
+vcpkg (another dependency manager for one library), building SDL2 from source
+(slow for no benefit).
+
+**Consequences.** Verified output: `hl.dll` and `client.dll` (PE32 i386),
+`game_launch/xash3d.exe`, `engine/xash.dll`, `engine/xash_ded.dll` and
+`filesystem/filesystem_stdio.dll` (PE32 i386). The script rebuilds everything
+from a clean checkout; nothing is copied into the Steam installation. The
+per-tick trace hook is still missing (see `WORKSPACE.md` §8.3).

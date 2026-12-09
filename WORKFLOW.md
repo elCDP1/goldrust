@@ -43,9 +43,10 @@ them, or ask before touching them.
    [`docs/vendor-pins.md`](docs/vendor-pins.md). The user provides assets via
    `HL_ASSETS_DIR` or `config.local.toml`; the agent never downloads them.
 2. **Prepare the repository** only if needed. See §2.
-3. **Plan one unit of work.** Pick one small, verifiable module, function or
-   format (for example "MDL header" or "`PM_WalkMove`"). Create
-   `feat/<module>-<description>` or `fix/<area>-<description>`.
+3. **Plan one extended engineering work package** (§1.1). Pick a coherent
+   subsystem slice with its integration, tests and documentation — not a
+   single function. Create `feat/<module>-<description>` or
+   `fix/<area>-<description>`.
 4. **Understand the behaviour.** Read the permitted reference sources
    (Xash3D, hlsdk-portable, the Half-Life SDK, ReHLDS). Use REA/Ghidra on the
    local original binary only to understand and verify. Never copy
@@ -63,6 +64,60 @@ them, or ask before touching them.
    debt) and `docs/decisiones.md` for any decision.
 10. **Merge** the branch to `main` only with the quality gate green. Use
     `git merge --no-ff` to keep the history of each unit.
+
+### 1.1 Extended Engineering Work Packages
+
+A **work package** is the unit of a session. It is a related set of
+implementation tasks that must be finished *together*, because finishing only
+one of them leaves the subsystem unusable. The size test is not "how many
+functions", but "can this be used, tested and reported as one whole?".
+
+A package has:
+
+1. a written scope: what exists, what is missing, what is explicitly out;
+2. the reference sources that define the behaviour, read before coding;
+3. the implementation, integrated with its neighbours (the new code must be
+   reachable from a real caller, not only from its own test);
+4. unit tests plus the real-asset or real-map tests the subsystem needs;
+5. the parity status: `passed`, `failed`, `blocked` or `not run`, stated per
+   scenario;
+6. documentation: `WORKSPACE.md` state, `docs/progreso.md`, and an ADR for
+   every decision;
+7. the full gate for the package (`just check` or the applicable subset);
+8. atomic commits that together form the package.
+
+Example package (the one used for H5 player physics):
+
+| Step | Deliverable |
+|---|---|
+| 1 | Read `pm_shared.c`, `pm_trace.c`, `mod_bmodel.c`; list the order and the gaps |
+| 2 | Ladder detection and `PM_LadderMove` |
+| 3 | Duck state, hull switch and the ceiling test |
+| 4 | Entity and brush-model collision in the trace source |
+| 5 | The complete ordered player step |
+| 6 | Touch and step side effects inside the crate boundary |
+| 7 | Real-map tests, including the bug the package finds |
+| 8 | Trace format, runner, comparator, scenarios |
+| 9 | Documentation, gate, commits |
+
+Rules for a package:
+
+- **Do not return after the first subtask.** If the caller, the tests or the
+  docs are still missing, the package is not done.
+- **Do not return to report a passing unit test.** Report the integrated
+  behaviour and what was actually run.
+- **Use the budget.** Several build/test/debug cycles per package are normal.
+- **Review after the first green run.** Look for wrong assumptions, edge cases
+  and neighbouring behaviour before closing.
+- **Blocked is a valid result**, but it must be precise: name the missing
+  dependency, the command that fails and what was still verified. Never mark a
+  blocked step as done.
+- A session may end early only for a real limit (context, execution time,
+  missing credential or asset). Then write a checkpoint: what is done, what is
+  half-done, the exact next command, and commit the working state.
+
+A package that cannot be finished in one session is split in advance, and each
+part still ends integrated and verified for the behaviour it claims.
 
 ---
 
@@ -136,7 +191,8 @@ git check-ignore -v assets/valve config.local.toml
 
 ### 3.2 Commit policy
 
-- **Small and atomic**: one logical change per commit.
+- **Small and atomic**: one logical change per commit. A work package (§1.1)
+  is several such commits, not one large one.
 - The tree compiles and the tests pass in every commit.
 - Format: **Conventional Commits**. Messages are written in English from now
   on; older history is in Spanish and is left unchanged.

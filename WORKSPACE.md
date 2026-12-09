@@ -4,8 +4,9 @@
 > inspect the repository. Rules live in [`AGENTS.md`](AGENTS.md); procedure and
 > commands live in [`WORKFLOW.md`](WORKFLOW.md).
 >
-> Last review: 2026-12-09. All claims below were checked against the working
-> tree at commit `b354d17` (branch `main`).
+> Last review: 2026-12-09, H5 extended session. All claims below were checked
+> against the working tree on branch `main` (parent `02a9935`, then the H5
+> commits). Re-check the Git log before trusting a status row.
 
 ---
 
@@ -13,15 +14,15 @@
 
 | Area | State |
 |---|---|
-| Rust workspace | Builds; 9 crates; 84 tests pass |
+| Rust workspace | Builds; 9 crates; 82 tests pass with the local assets |
 | Assets parsers | BSP v30, WAD3, PAK, SPR v1/v2, WAV, MDL studio v10: implemented and tested |
 | Missing parsers | DEM |
-| Player physics | Pure `pm_shared` core, hull collision from a real BSP, `PM_FlyMove`, `PM_WalkMove` and water movement; no ladders or duck state |
+| Player physics | Full player step: hull collision from real BSPs, `PM_FlyMove`, `PM_WalkMove`, water, ladders, duck state, entity and brush-model traces, touch list; not yet compared with the oracle |
 | Engine (`hl-engine`) | Empty crate |
 | Game (`hl-game`) | Empty crate |
 | Renderer (`hl-render`) | Empty crate |
-| Parity harness | Does not exist; `just parity` fails by design |
-| Oracle baseline (MSVC x86 + traces) | Not captured |
+| Parity harness | Exists: 9 scenarios in `parity/escenarios/`, the `hl-pmtrace` runner and comparator, Rust traces in `traces/goldrust/`; every scenario is `blocked` because no oracle trace exists |
+| Oracle build (MSVC x86) | `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll` and `xash_ded.dll` build with MSVC x86 and are PE32 i386; no per-tick capture hook yet |
 | Playable reference build | Xash3D FWGS + hlsdk-portable on Linux x86_64 (Phase 1) |
 | CI | None configured |
 
@@ -183,7 +184,7 @@ with `--recursive`.
 |---|---|---|
 | `hl-formats` | Parse BSP v30, WAD3, PAK, SPR, WAV, MDL; later DEM | BSP/WAD/PAK/SPR/WAV/MDL implemented and unit-tested; validated against local assets |
 | `hl-math` | `Vec3`, angle vectors, matrices, angle helpers with GoldSrc `f32` semantics | Implemented; 14 tests |
-| `hl-physics` | Pure `pm_shared` functions, `TraceWorld` trait, hull collision, `PM_FlyMove`, `PM_WalkMove`, BSP hull world, water movement | Implemented; 38 tests; no ladders or duck state |
+| `hl-physics` | Complete player step over the `TraceWorld` trait: hulls, fly/walk/water/ladder movement, duck state, entity and brush-model collision, position categories, touch list | Implemented; 82 tests; real-map validation on 125 maps; not yet compared with the oracle |
 | `hl-engine` | Host loop, VFS, console/cvars, input, sound, engine APIs | Empty |
 | `hl-game` | Entities, weapons, NPCs, triggers, save/load | Empty |
 | `hl-render` | GoldSrc-faithful renderer | Empty |
@@ -219,13 +220,31 @@ with `--recursive`.
 `PM_RecursiveHullCheck` over planes and clip nodes, plus the six-node
 `PM_HullForBox` hull. `hl-physics::walk` ports `PM_WalkMove`: direct move,
 plain slide, step-up slide and the distance comparison. `hl-physics::bsp`
-(`BspWorld::from_bsp`) builds hull 0 to 3 of a BSP world model and implements
-`TraceWorld`. `hl-physics::water` ports `PM_InWater`, `PM_CheckWater` (water
-level, type and currents) and `PM_WaterMove`.
+(`BspModel::from_bsp_model`) builds hull 0 from the node lump and hulls 1 to 3
+from clip nodes, plus `BspWorld` as a `TraceWorld`. `hl-physics::water` ports
+`PM_InWater`, `PM_CheckWater` (water level, type and currents) and
+`PM_WaterMove`.
 
-Missing for a complete player step: entity hulls and rotated brush models,
-ladders, ducking state, and the entity/touch side effects (`PM_PlayStepSound`,
-triggers).
+The H5 package adds:
+
+- `collision`: `CollisionWorld` with the world as entity 0, `PhysEntity` bounds
+  (`PHYS_BOX`, `PHYS_BSP_BRUSH`), ignore entities, trace flags, rotated brush
+  hulls, `PM_PlayerTrace`/`PM_TraceModel`/`PM_TestPlayerPosition` semantics.
+- `ladder`: `PM_Ladder` detection and `PM_LadderMove` with trace, friction,
+  jump-off and vertical/lateral movement.
+- `duck`: `PM_Duck`, `PM_UnDuck`, `PM_FixPlayerCrouchStuck`,
+  `PM_ReduceTimers`, the duck spline, hull switch and the ceiling test that
+  blocks standing up.
+- `position`: `PM_CatagorizePosition` (ground, water level, water type).
+- `player_move`: the ordered `PM_PlayerMove` step (parameters, timers,
+  category, ladder, duck, dispatch, gravity, water jump, jump, friction, air
+  and walk move, re-categorize), plus `PM_CheckWaterJump` and `PM_WaterJump`.
+
+Documented limits, not hidden: `PM_CheckStuck` and its 54-offset table are
+reported, not simulated; studio hitboxes and `SOLID_CUSTOM` sweeps are absent;
+sounds, decals and triggers belong to the engine and game layers. Collision
+between the player and other moving entities is a single-best-hit trace, as in
+`PM_PlayerTrace`; it is not a swept multi-body solver.
 
 ---
 
@@ -241,18 +260,20 @@ triggers).
 | Rust | 1.100.1, host `x86_64-pc-windows-msvc` |
 | `just` | 1.59.0 |
 | Assets | `C:/Users/Ander/Documents/GIT/goldrust/assets` (Steam AppID 70) |
-| C/C++ reference build | Xash3D + hlsdk, Linux x86_64, in `build/` |
+| C/C++ reference build | Xash3D + hlsdk, Linux x86_64 in `build/`; MSVC x86 in `vendor/*/build-msvc-x86/` |
+| MSVC | Build Tools 2022 in `C:\BuildTools` (MSVC 14.44, SDK 10.0.26100), x86 tools present |
+| SDL2 for the x86 engine | `build/sdl2/SDL2-2.30.9` (downloaded development tree, not in Git) |
 
 The i686 Linux build is not viable on Arch (`multilib` lacks `lib32-sdl2` and
 `lib32-mpg123`). Numeric parity uses an **MSVC x86** build on Windows
-(ADR-004, ADR-007).
+(ADR-004, ADR-007), produced by `scripts/build-reference-x86.ps1`.
 
 ### 7.2 Commands confirmed on the current tree
 
 ```bash
 cargo fmt --all -- --check                     # pass
 cargo clippy --workspace --all-targets -- -D warnings   # pass
-cargo nextest run --workspace --no-tests=pass   # 78 tests pass
+cargo nextest run --workspace --no-tests=pass   # workspace tests pass
 cargo deny check                               # pass
 cargo audit                                    # pass
 ```
@@ -263,8 +284,24 @@ HL_ASSETS_DIR="C:/Users/Ander/Documents/GIT/goldrust/assets" \
 ```
 
 `just check` runs `fmt-check`, `lint`, `test`, `deny` and `parity`. It fails
-only at `parity`, because the harness does not exist. That failure is
-intentional and must not be silenced.
+only at `parity`, because no oracle trace exists yet; the harness reports each
+scenario as `blocked` instead of passing. That failure is intentional and must
+not be silenced.
+
+MSVC x86 reference build (native Windows, Git Bash calls PowerShell):
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-reference-x86.ps1 \
+  -MsvcVersion "msvc 17.14" \
+  -Sdl2Path "$PWD/build/sdl2/SDL2-2.30.9"
+# -GameOnly builds hl.dll and client.dll only
+# -NoConfigure reuses the last configure
+```
+
+The helper imports `vcvars32`, builds hlsdk-portable for x86 and then Xash3D
+FWGS with `--enable-soft --disable-gl` (the software renderer avoids a GL
+context, and the array of renderer names cannot be empty). It writes only to
+`vendor/*/build-msvc-x86/` and `build/hlsdk-stage-x86/`.
 
 Reference C/C++ build (WSL/Linux):
 
@@ -292,28 +329,55 @@ wsl -d archlinux -- bash scripts/smoke-client-xvfb.sh c1a0
   groups, 3,286 bones, 2,455 sequences, 1,387 textures and 128,682 triangle
   corners (one pre-release version 9 model, `doctor.mdl`, is skipped as
   Xash3D does).
+- `crates/hl-physics/tests/real_maps.rs`: 8 tests over every local map. Measured
+  on this machine: 125 maps parsed, 124 with an `info_player_start`, 123/124
+  standing spawn hulls free (`c1a1b.bsp` really stores its spawn inside
+  geometry, confirmed with an independent Python reader), 91 maps with a
+  ladder brush, 39 maps with water (3,459 water samples), 8 brush submodels,
+  world/floor/wall/ceiling traces, duck hull on a real floor and the duck-hull
+  regression test. A missing asset directory makes them skip with a message;
+  a skip is not verification.
 - `cargo-deny` and `cargo-audit` policies in `deny.toml`.
 
 ### 8.2 What does not exist
 
-- `traces/FORMAT.md` and any trace data.
-- `parity/run_reference.sh`, `parity/run_parity.sh` implementation and
-  `parity/configs/`.
-- Deterministic scenario inputs and a capture tool.
+- Oracle traces: no tool records per-tick `pmove` state from the original or
+  from the MSVC x86 build. This is the single remaining parity blocker.
+- `parity/configs/` (clean reference `config.cfg`), required by ADR-008 before
+  a reference run counts.
+- Water, ladder and crouch-under-ceiling scenarios that need a chosen spot on
+  a map (the runner accepts `spawn x y z`, the spots are not selected yet).
 - Fuzzing targets, benchmarks, Miri runs, sanitizer runs.
 - CI.
 
-### 8.3 Parity plan (blocked until H2/H3)
+### 8.3 Parity infrastructure (format defined, oracle capture blocked)
 
-A trace is metadata JSON plus a per-tick CSV: `tick`, `origin[3]`,
-`velocity[3]`, `viewangles[3]`, `buttons`, `health`, `armor`, `weapon`,
-`ammo`, `entity_count`, `checksum`. Inputs are recorded button/angle
-sequences, not wall-clock time. Integer fields and checksums must match
-exactly; floats use a per-field tolerance that must be justified. A divergence
-is filed as bug, mechanic or unknown — never silently accepted.
+`traces/FORMAT.md` (v1) defines a CSV trace with a `# key=value` metadata
+header and one row per tick: `tick`, origin, velocity, angles, `buttons`,
+`onground`, `waterlevel`, `ducking`, `movetype`, `onladder`, `touched` and an
+FNV-1a `checksum` over the origin and velocity bits. Integers and flags match
+exactly; floats use 0.01 unit by default. A divergence is a bug, a mechanic or
+unknown — never silently accepted.
 
-Reference runs use a versioned clean config (`-nowriteconfig`, reference
-`config.cfg`) so the user's settings and saves cannot affect traces (ADR-008).
+- `parity/escenarios/*.scn`: 9 deterministic scenarios (stand, walk both ways,
+  strafe, jump, land, wall, bunny hop, crouch). Input is a tick range plus
+  actions, never wall-clock time.
+- `hl-physics/src/bin/hl-pmtrace.rs`: `run` plays a scenario on a real map and
+  writes `traces/goldrust/<scenario>.csv`; `compare` diffs two traces with the
+  format's tolerance rules.
+- `parity/run_parity.sh`: runs every scenario and prints `passed`, `failed`,
+  `blocked` or `skipped`; it exits 1 unless every scenario is `passed`.
+
+What is missing is the oracle side: a per-tick capture from the reference
+engine. The MSVC x86 build now exists, but nothing in the engine or game code
+emits `pmove` state to a file, and the built `xash3d.exe` is a GUI-subsystem
+binary whose console cannot be scripted through a stdin pipe. The needed
+decision (a capture hook applied from `patches/`, or a replay tool that feeds
+recorded usercmds) must be agreed and recorded as an ADR before it is built;
+nobody should add a trace hook to `vendor/` in place.
+
+Reference runs will use a versioned clean config so the user's settings and
+saves cannot affect traces (ADR-008).
 
 ---
 
@@ -332,26 +396,47 @@ Reference runs use a versioned clean config (`-nowriteconfig`, reference
   including groups; WAV RIFF with `cue ` loops.
 - `hl-math` angle/matrix conventions (including the `AngleMatrix` transpose
   relation) and the pure `pm_shared` functions listed in §6.2.
-- Hull collision over clip nodes (`hull`), `PM_WalkMove` with stair stepping
-  (`walk`) with synthetic trace worlds, and a BSP-backed trace world (`bsp`)
-  checked on `c1a0`: all four hulls build and the spawn point stands on a
-  floor.
+- Hull collision over nodes and clip nodes (`hull`, `bsp`): hull 0 is built
+  from the node lump (`Mod_MakeHull0`), hulls 1 to 3 from clip nodes, with
+  `player_mins`/`player_maxs` per hull; the world is entity 0 in every trace.
+- `PM_WalkMove` with stair stepping (`walk`), `PM_FlyMove` and the touch list
+  on synthetic worlds, and the complete `PM_PlayerMove` order
+  (`player_move`) with parameter checks, timers, categorization, ladder
+  detection, duck, dispatch, gravity, water jump, jump, friction, air and walk
+  movement and the final `FL_ONGROUND`.
 - `PM_InWater`, `PM_CheckWater` and `PM_WaterMove` (`water`), tested with
   synthetic water worlds (levels 1 to 3, drag, sink drift and currents).
+- `PM_Ladder` and `PM_LadderMove` (`ladder`): ladder detection through the
+  point hull, trace-based attachment, climb speed, friction, lateral input,
+  jump-off and detachment.
+- `PM_Duck`, `PM_UnDuck`, the duck timer and spline, the hull switch, origin
+  drop, blocked standing-up and `PM_FixPlayerCrouchStuck` (`duck`).
+  Regression found and fixed in this session: the trace source kept its own
+  hull, so a crouching player traced with the standing hull and never moved
+  down; `MoveWorld::set_use_hull` now mirrors `pmove->usehull`.
+- Entity and brush-model collision (`collision`): box entities, BSP brush
+  entities with angle and origin offsets, ignore entities, trace flags, the
+  closest hit, start-solid/all-solid, entity index and touch data.
 - Phase 1 reference build: Xash3D + hlsdk-portable load `c1a0`, move, shoot,
   save and load on Linux x86_64.
 
 ### 9.2 Implemented but unverified against the oracle
 
-- All movement formulas. They reproduce the source formulas and pass unit
-  tests, but no numeric comparison with the original exists yet.
-- `PM_FlyMove` against synthetic trace worlds only, not a real BSP.
+- All movement formulas. They reproduce the source formulas and pass unit and
+  real-map tests, but no numeric comparison with the original exists yet: the
+  oracle capture is blocked (§8.3).
+- The complete player step on real maps: walking, jumping, wall stop, ducking
+  and standing up were run through `hl-pmtrace` on `c1a0` and looked plausible
+  (the crouch origin drops exactly 18 units and returns), but plausible is not
+  parity.
 
 ### 9.3 Partially implemented
 
 - `hl-formats`: no DEM.
-- Player movement: hull collision, `PM_WalkMove`, a BSP hull world and water
-  movement exist, but no entity hulls, ladders or duck state.
+- Player movement: every step function exists, but `PM_CheckStuck` and the
+  54-offset stuck table, studio hitboxes, `SOLID_CUSTOM` sweeps, step sounds,
+  decals and triggers are outside the crate and documented as such.
+- Oracle: the x86 build works; the capture hook does not exist.
 
 ### 9.4 Planned
 
@@ -365,8 +450,8 @@ Reference runs use a versioned clean config (`-nowriteconfig`, reference
 
 ### 9.5 Blocked
 
-- Numeric parity: needs the MSVC x86 build of Xash3D + hlsdk and captured
-  traces from the original. No workaround exists.
+- Numeric parity: needs a per-tick capture from the reference engine (the
+  MSVC x86 build exists). No workaround exists that still counts as parity.
 - Engine FFI design: needs the exact SDK struct layouts confirmed from the
   vendor headers (analysis task, not started).
 
@@ -375,7 +460,11 @@ Reference runs use a versioned clean config (`-nowriteconfig`, reference
 ## 10. Known bugs, limitations and technical debt
 
 - `hl-bin` is a stub. `just run` cannot start a game.
-- `just check` is red because `just parity` exits with status 1.
+- `just check` is red because `just parity` exits with status 1 (every
+  scenario is `blocked`).
+- `vendor/*/build-msvc-x86/` holds the x86 reference build; `build/sdl2/` holds
+  the downloaded SDL2 development tree. Both are git-ignored and must be rebuilt
+  with `scripts/build-reference-x86.ps1` on another machine.
 - No CI. Hooks only run when `core.hooksPath` is set locally.
 - `rust/` is an obsolete Phase 1 skeleton. The workspace is at the root
   (ADR-009). Do not add code there.
@@ -424,6 +513,7 @@ Summaries only; full records are in [`docs/decisiones.md`](docs/decisiones.md).
 | 008 | Clean, versioned config for deterministic tests |
 | 009 | Rust workspace at the repository root (`crates/`) |
 | 010 | The agent captures oracle traces; the user supplies only assets |
+| 011 | Trace format v1: one CSV per scenario with a metadata header (proposed for review; see §8.3) |
 
 Recommendations that are **not** accepted decisions yet. Confirm them with the
 user and record ADRs before implementation:
@@ -434,9 +524,11 @@ user and record ADRs before implementation:
 - **Renderer**: classic OpenGL through `glow`, with screenshot comparison
   against the original. Alternative: `wgpu`, which needs manual reproduction
   of legacy blending and palette behaviour.
-- **Trace fields**: metadata JSON plus a per-tick CSV with `tick`,
-  `origin[3]`, `velocity[3]`, `viewangles[3]`, `buttons`, `health`, `armor`,
-  `weapon`, `ammo`, `entity_count`, `checksum`.
+- **Trace fields**: the physics-only v1 columns are in `traces/FORMAT.md` and
+  implemented. Gameplay columns (`health`, `armor`, `weapon`, `ammo`,
+  `entity_count`) wait for `hl-game`; they extend v1, they do not replace it.
+- **Oracle capture**: a hook applied from `patches/` versus a usercmd replay
+  tool. Needs a decision before code.
 - **Start-up**: immediate main menu, no Valve or Sierra videos. Proposed flags:
   `hl-rs [--assets <path>] [--dev] [--map <name>] [--new-game] [--load <slot>]`,
   where `--map c1a0` starts that map, `--new-game` starts `c0a0`, and
@@ -458,8 +550,8 @@ user and record ADRs before implementation:
    pipeline) or `wgpu`. Recommendation: `glow`, with screenshot comparison.
 3. **Save format**: native versioned format first, import of original `.sav`
    as a parity goal, or byte-compatible saves from the start.
-4. **Trace format details**: exact fields, sampling rate and per-field
-   tolerances.
+4. **Trace format details**: v1 is implemented (physics columns, 0.01 unit,
+   100 ms). Remaining: gameplay columns and the oracle capture method.
 5. **FFI end state**: how long the C game library stays, and which engine
    interfaces become Rust traits first.
 6. **Determinism strategy**: how to handle x87 versus SSE rounding between the
@@ -556,14 +648,16 @@ Multiplayer stays optional and out of the first release.
 
 ## 14. Immediate next milestones
 
-1. **Ladders (H5).** Port `PM_LadderMove` on top of the BSP hull world.
-2. **Trace format and harness (H2).** Write `traces/FORMAT.md`, implement
-   `parity/run_parity.sh`, and capture the first oracle trace once the MSVC x86
-   build exists.
+1. **Oracle capture (H2).** Decide and implement the per-tick capture from the
+   x86 reference build (patched hook or usercmd replay), then capture the nine
+   scenarios and turn `blocked` into `passed`.
+2. **Scenario coverage (H2/H5).** Choose map spots for water entry, ladder
+   climbing and crouching under a ceiling; extend the runner if a scenario
+   needs more input than buttons and a speed.
 3. **DEM parser (H4).** Read the demo directory and message stream.
 4. **SDK layout audit.** Confirm `enginefuncs_t`, `cl_enginefunc_t` and export
    names from the vendor headers before any FFI work.
-5. **Decide SDL2 and `glow`** with the user, then record ADRs 011 and 012.
+5. **Decide SDL2 and `glow`** with the user, then record the next ADRs.
 
 Do not start `hl-engine`, `hl-game` or `hl-render` before their prerequisites
 in §13 are met.
