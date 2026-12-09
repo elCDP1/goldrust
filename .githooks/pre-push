@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Pre-push hook: checks before uploading.
 #
-# The parity suite does not exist yet; it is skipped with an explicit warning.
-# From H2/H3, when `parity/escenarios/` has content, it runs.
+# The parity suite always runs when `parity/escenarios/` has content. A
+# divergence blocks the push. A `blocked` scenario (no oracle trace yet) prints
+# a loud warning and lets the push continue, because the missing oracle is a
+# recorded dependency, not a pass. Neither case may be reported as parity.
 #
 # Enable with: git config core.hooksPath .githooks
 #
@@ -29,7 +31,17 @@ fi
 
 if [ -d parity/escenarios ] && [ -n "$(ls -A parity/escenarios 2>/dev/null || true)" ]; then
     echo "pre-push: parity suite"
-    bash parity/run_parity.sh
+    if output="$(bash parity/run_parity.sh 2>&1)"; then
+        printf '%s\n' "$output"
+    else
+        printf '%s\n' "$output"
+        if printf '%s\n' "$output" | grep -qE '^failed '; then
+            echo "pre-push: parity diverged; push blocked (see the scenarios above)." >&2
+            exit 1
+        fi
+        echo "pre-push: parity is BLOCKED: no oracle trace for some scenarios." >&2
+        echo "pre-push: this is NOT parity. See WORKSPACE.md §8.3 before reporting." >&2
+    fi
 else
-    echo "pre-push: parity skipped (no scenarios yet; see WORKFLOW.md §5.3)."
+    echo "pre-push: parity skipped (no scenarios yet)."
 fi

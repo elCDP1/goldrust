@@ -226,7 +226,10 @@ git config core.hooksPath .githooks
     `cargo clippy --workspace --all-targets -- -D warnings`.
 - `.githooks/pre-push`:
   - runs `cargo fmt --check`, clippy and the tests (`nextest` when installed);
-  - runs the parity suite when `parity/escenarios/` has content.
+  - runs the parity suite when `parity/escenarios/` has content. A `failed`
+    scenario blocks the push. A `blocked` scenario (no oracle trace yet) prints
+    a warning and lets the push continue: the suite ran, it did not pass, and
+    the report must say so.
 
 The hooks are a safety net. They do not replace `just check`.
 
