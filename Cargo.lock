@@ -33,6 +33,9 @@ version = "0.0.0"
 [[package]]
 name = "hl-physics"
 version = "0.0.0"
+dependencies = [
+ "hl-math",
+]
 
 [[package]]
 name = "hl-render"
