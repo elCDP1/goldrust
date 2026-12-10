@@ -14,15 +14,15 @@
 
 | Area | State |
 |---|---|
-| Rust workspace | Builds; 9 crates; 171 tests pass with the local assets (2026-12-10) |
+| Rust workspace | Builds; 9 crates; 173 tests pass with the local assets (2026-12-10) |
 | Assets parsers | BSP v30, WAD3, PAK, SPR v1/v2, WAV, MDL studio v10, entity lump, DEM header/directory and Xash3D records |
 | Missing parsers | `HLDEMO` record payloads (they embed `demo_info_t`, ADR-016) |
 | Player physics | Full player step with world and brush-entity collision. 5 of 9 oracle scenarios match exactly; `walk_forward` and `walk_backward` match in movement and differ only in the `touched` identifier; `wall` and `bhop` still diverge |
 | Engine (`hl-engine`) | Installation discovery, VFS (loose files then PAK), BSP map load, entity lump, collision world (ADR-015) |
-| Game (`hl-game`) | Entity table with free list and tick-based thinking, player entity, one-tick movement loop on a real map. No AI, weapons, doors or triggers |
+| Game (`hl-game`) | Entity table with free list and tick-based thinking, player entity, one-tick movement loop on a real map. Sliding brush doors (`func_door`), `trigger_auto` and `multi_manager` target scheduling. No AI, weapons, most triggers, items or save/load |
 | Tools (`hl-bin`) | `info`, `map`, `trace`, `simulate`: all run Rust code, no C engine |
 | Renderer (`hl-render`) | Empty crate |
-| Parity harness | Works end to end: 9 captures, replay, comparator. 9 passed, 0 failed, 0 blocked (2026-12-10) |
+| Parity harness | Works end to end: 11 captures, replay, comparator. 11 passed, 0 failed, 0 blocked (2026-12-10) |
 | Oracle build (MSVC x86) | `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll` and `xash_ded.dll` build with MSVC x86 and are PE32 i386; no per-tick capture hook yet |
 | Playable reference build | Xash3D FWGS + hlsdk-portable on Linux x86_64 (Phase 1) |
 | CI | None configured |

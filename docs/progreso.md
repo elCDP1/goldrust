@@ -32,11 +32,11 @@ rules read `CONTRIBUTING.md`.
 | Maths (`hl-math`) | base ported | H5: `Vec3`, operators, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transposes of each other, as in the original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
 | Physics (`hl-physics`) | complete player step | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, friction, gravity variants, `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` and `PM_FlyMove`; `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull); `walk` (`PM_WalkMove` with stair step); `bsp` (hull 0 from nodes, hulls 1–3 from clip nodes, `BspWorld`); `water` (`PM_InWater`, `PM_CheckWater`, `PM_WaterMove`); `collision` (`CollisionWorld`, `PhysEntity`, rotated brush hulls, ignore list, trace flags, `PM_TestPlayerPosition`); `ladder` (`PM_Ladder`, `PM_LadderMove`); `duck` (`PM_Duck`, `PM_UnDuck`, timer, spline, stuck fix); `position` (`PM_CatagorizePosition`); `player_move` (ordered `PM_PlayerMove`, water jump, jump). 83 tests, 8 of them on 125 real maps. `PM_CheckStuck`, studio hitboxes, `SOLID_CUSTOM`, step sounds and triggers stay outside the crate |
 | Network (`hl-net`) | empty | H11 |
-| Game (`hl-game`) | empty | H7 |
+| Game (`hl-game`) | sliding brush doors (`func_door`), `trigger_auto`, `multi_manager`; entity table, player, one tick of movement | H7 |
 | Engine (`hl-engine`) | empty | H6 |
 | Render (`hl-render`) | empty | H8 |
 | FFI (`hl-ffi`) | empty | removed in H9 |
-| Parity | 2 passed, 7 blocked (captures pending on real assets) | `parity/run_parity.sh` replays the oracle usercmds and exits 1 while any scenario is `blocked`; `traces/reference/` holds the oracle traces, `traces/goldrust/` the Rust ones |
+| Parity | 11 passed, 0 failed, 0 blocked | `parity/run_parity.sh` replays the oracle usercmds; `traces/reference/` holds the oracle traces, `traces/goldrust/` the Rust ones |
 
 ## Verified environment
 
@@ -100,11 +100,9 @@ rules read `CONTRIBUTING.md`.
 
 ## Next step
 
-Parity: `wall` and `bhop` still diverge in movement near the moving `doorbars`
-door of the c1a0 spawn (a game-layer entity, not a physics bug). The next
-parity step is to capture a scenario away from that door, or to simulate the
-door. `walk_forward` and `walk_backward` need the server's edict numbering for
-the `touched` column.
+Parity: all eleven scenarios pass, including `wall`, `bhop`, `wall_sp` and
+`bhop_sp`. The moving `doorbars` door is now simulated in `hl-game`.
+`walk_forward` and `walk_backward` compare by model name (ADR-017).
 
 Engine/game: add doors, triggers and entity thinking to `hl-game` (the loop is
 movement only), then the renderer foundation (H8).

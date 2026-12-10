@@ -108,7 +108,7 @@ impl Game {
                 continue;
             }
             let cn = block.classname();
-            if cn != "func_door" && cn != "func_door_rotating" && cn != "func_water" {
+            if cn != "func_door" && cn != "func_water" {
                 continue;
             }
             let door = build_door(index as EntityId, block, &collision);
@@ -185,6 +185,18 @@ impl Game {
     /// Player origin.
     pub fn player_origin(&self) -> Vec3 {
         self.player.state.origin
+    }
+
+    /// Entity id of the sliding door with the given target name.
+    pub fn door_entity_id(&self, targetname: &str) -> Option<EntityId> {
+        for (index, block) in self.entity_blocks.iter().enumerate() {
+            if (block.classname() == "func_door" || block.classname() == "func_water")
+                && block.get("targetname") == Some(targetname)
+            {
+                return Some(index as EntityId);
+            }
+        }
+        None
     }
 
     /// Runs one tick with `command`.
@@ -293,7 +305,7 @@ impl Game {
         }
         for (index, classname) in to_activate {
             match classname.as_str() {
-                "func_door" | "func_door_rotating" | "func_water" => {
+                "func_door" | "func_water" => {
                     if let Some(door) = self
                         .doors
                         .iter_mut()
@@ -353,14 +365,9 @@ fn entity_solid(classname: &str) -> Solid {
 #[derive(Clone, Debug)]
 struct DoorState {
     entity_id: EntityId,
-    is_rotating: bool,
     speed: f32,
-    #[allow(dead_code)]
-    movedir: Vec3, // translation direction (sliding) or rotation axis (rotating)
     pos1: Vec3,
     pos2: Vec3,
-    ang1: Vec3,
-    ang2: Vec3,
     wait: f32,
     no_auto_return: bool,
     state: i32, // 0 bottom, 1 top, 2 going up, 3 going down
@@ -369,8 +376,6 @@ struct DoorState {
     moving: bool,
     move_from_pos: Vec3,
     move_to_pos: Vec3,
-    move_from_ang: Vec3,
-    move_to_ang: Vec3,
     move_dur: f64,
     progress: f32,
     auto_close_at: Option<f64>,
@@ -391,7 +396,6 @@ impl DoorState {
             if self.progress >= 1.0 {
                 self.progress = 1.0;
                 self.origin = self.move_to_pos;
-                self.angles = self.move_to_ang;
                 self.moving = false;
                 if self.state == 2 {
                     self.state = 1;
@@ -404,7 +408,6 @@ impl DoorState {
             } else {
                 let t = self.progress;
                 self.origin = self.move_from_pos + (self.move_to_pos - self.move_from_pos) * t;
-                self.angles = self.move_from_ang + (self.move_to_ang - self.move_from_ang) * t;
             }
         }
     }
@@ -412,13 +415,7 @@ impl DoorState {
     fn start_open(&mut self, _now: f64) {
         self.move_from_pos = self.origin;
         self.move_to_pos = self.pos2;
-        self.move_from_ang = self.angles;
-        self.move_to_ang = self.ang2;
-        let dist = if self.is_rotating {
-            (self.ang2 - self.ang1).length() as f64
-        } else {
-            (self.pos2 - self.pos1).length() as f64
-        };
+        let dist = (self.pos2 - self.pos1).length() as f64;
         self.move_dur = (dist / self.speed as f64).max(0.001);
         self.progress = 0.0;
         self.moving = true;
@@ -429,13 +426,7 @@ impl DoorState {
     fn start_close(&mut self, _now: f64) {
         self.move_from_pos = self.origin;
         self.move_to_pos = self.pos1;
-        self.move_from_ang = self.angles;
-        self.move_to_ang = self.ang1;
-        let dist = if self.is_rotating {
-            (self.ang1 - self.ang2).length() as f64
-        } else {
-            (self.pos1 - self.pos2).length() as f64
-        };
+        let dist = (self.pos1 - self.pos2).length() as f64;
         self.move_dur = (dist / self.speed as f64).max(0.001);
         self.progress = 0.0;
         self.moving = true;
@@ -478,20 +469,6 @@ fn door_movedir(angle_str: Option<&str>) -> Vec3 {
     v
 }
 
-fn rotating_axis(block: &MapEntity) -> Vec3 {
-    let mut axis = if block.spawn_flags() & 64 != 0 {
-        Vec3::new(0.0, 0.0, 1.0)
-    } else if block.spawn_flags() & 128 != 0 {
-        Vec3::new(1.0, 0.0, 0.0)
-    } else {
-        Vec3::new(0.0, 1.0, 0.0)
-    };
-    if block.spawn_flags() & 2 != 0 {
-        axis = axis * -1.0;
-    }
-    axis
-}
-
 fn model_bounds(collision: &CollisionWorld, entity_id: EntityId) -> (Vec3, Vec3) {
     for pe in &collision.entities {
         if pe.info == entity_id as i32 {
@@ -506,10 +483,7 @@ fn model_bounds(collision: &CollisionWorld, entity_id: EntityId) -> (Vec3, Vec3)
 }
 
 fn build_door(entity_id: EntityId, block: &MapEntity, collision: &CollisionWorld) -> DoorState {
-    let cn = block.classname();
-    let is_rotating = cn == "func_door_rotating";
     let origin = block.origin().unwrap_or(Vec3::ZERO);
-    let angles = block.angles().unwrap_or(Vec3::ZERO);
     let speed_raw = parse_f32(block.get("speed"), 100.0);
     let speed = if speed_raw == 0.0 { 100.0 } else { speed_raw };
     let lip = parse_f32(block.get("lip"), 0.0);
@@ -521,86 +495,38 @@ fn build_door(entity_id: EntityId, block: &MapEntity, collision: &CollisionWorld
     let (mins, maxs) = model_bounds(collision, entity_id);
     let size = maxs - mins;
 
-    if is_rotating {
-        let axis = rotating_axis(block);
-        let distance = parse_f32(block.get("distance"), 90.0);
-        let movedir = axis;
-        let ang2 = angles + movedir * distance;
-        let mut ang1 = angles;
-        let mut ang2f = ang2;
-        let mut cur_origin = origin;
-        let mut cur_angles = angles;
-        if start_open {
-            cur_origin = origin;
-            cur_angles = ang2;
-            let tmp = ang1;
-            ang1 = ang2;
-            ang2f = tmp;
-        }
-
-        DoorState {
-            entity_id,
-            is_rotating: true,
-            speed,
-            movedir,
-            pos1: origin,
-            pos2: origin,
-            ang1,
-            ang2: ang2f,
-            wait,
-            no_auto_return,
-            state: 0,
-            origin: cur_origin,
-            angles: cur_angles,
-            moving: false,
-            move_from_pos: cur_origin,
-            move_to_pos: cur_origin,
-            move_from_ang: cur_angles,
-            move_to_ang: cur_angles,
-            move_dur: 0.0,
-            progress: 0.0,
-            auto_close_at: None,
-        }
-    } else {
-        let movedir = door_movedir(block.get("angle"));
-        let dist = (movedir.x.abs() * (size.x - 2.0)
-            + movedir.y.abs() * (size.y - 2.0)
-            + movedir.z.abs() * (size.z - 2.0)
-            - lip)
-            .max(0.0);
-        let open = origin + movedir * dist;
-        let mut pos1 = origin;
-        let mut pos2 = open;
-        let mut cur_origin = origin;
-        if start_open {
-            cur_origin = open;
-            let tmp = pos1;
-            pos1 = open;
-            pos2 = tmp;
-        }
-        DoorState {
-            entity_id,
-            is_rotating: false,
-            speed,
-            movedir,
-            pos1,
-            pos2,
-            ang1: Vec3::ZERO,
-            ang2: Vec3::ZERO,
-            wait,
-            no_auto_return,
-            state: 0,
-            origin: cur_origin,
-            angles: Vec3::ZERO,
-            moving: false,
-            move_from_pos: cur_origin,
-            move_to_pos: cur_origin,
-            move_from_ang: Vec3::ZERO,
-            move_to_ang: Vec3::ZERO,
-            move_dur: 0.0,
-            progress: 0.0,
-            auto_close_at: None,
-        }
+    let movedir = door_movedir(block.get("angle"));
+    let dist = (movedir.x.abs() * (size.x - 2.0)
+        + movedir.y.abs() * (size.y - 2.0)
+        + movedir.z.abs() * (size.z - 2.0)
+        - lip)
+        .max(0.0);
+    let open = origin + movedir * dist;
+    let mut pos1 = origin;
+    let mut pos2 = open;
+    let mut cur_origin = origin;
+    if start_open {
+        cur_origin = open;
+        let tmp = pos1;
+        pos1 = open;
+        pos2 = tmp;
+    }
+    DoorState {
+        entity_id,
+        speed,
+        pos1,
+        pos2,
+        wait,
+        no_auto_return,
+        state: 0,
+        origin: cur_origin,
+        angles: Vec3::ZERO,
+        moving: false,
+        move_from_pos: cur_origin,
+        move_to_pos: cur_origin,
+        move_dur: 0.0,
+        progress: 0.0,
+        auto_close_at: None,
     }
 }
 

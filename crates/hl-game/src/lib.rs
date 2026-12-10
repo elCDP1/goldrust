@@ -1,7 +1,8 @@
 //! Server game logic: entities, players and the first headless frame loop.
 //!
-//! Milestone state: the entity table, the player entity and one tick of
-//! movement are implemented and tested. Weapons, damage, AI, triggers, doors,
+//! Milestone state: the entity table, the player entity, one tick of movement,
+//! sliding brush doors (func_door), trigger_auto and multi_manager target
+//! scheduling are implemented and tested. Weapons, damage, AI, most triggers,
 //! items and save/load are not; see `WORKSPACE.md` §6 for the honest list.
 //!
 //! The crate depends on `hl-engine` for the loaded map and on `hl-physics` for

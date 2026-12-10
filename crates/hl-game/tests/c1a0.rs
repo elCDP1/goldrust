@@ -59,3 +59,31 @@ fn the_player_spawns_and_walks_on_c1a0() {
     assert_eq!(game.tick(), 100);
     assert!((game.time() - 5.0).abs() < 1.0e-6);
 }
+
+#[test]
+fn the_c1a0_doorbars_door_moves_after_120_ticks() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: door test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a0").expect("c1a0");
+    let mut game = Game::new(&map).expect("game");
+
+    let door_id = game
+        .door_entity_id("doorbars")
+        .expect("doorbars door exists");
+    let before = game.entities().get(door_id).expect("door entity").origin;
+
+    let reports = game.run(120, |game| game.player().command(50, 0.0, 0.0, 0.0, 0));
+    assert_eq!(reports.len(), 120);
+
+    let after = game.entities().get(door_id).expect("door entity").origin;
+    assert!(
+        (after - before).length() > 0.1,
+        "doorbars door did not move: {:?} -> {:?}",
+        before,
+        after
+    );
+}

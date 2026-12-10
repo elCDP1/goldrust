@@ -27,9 +27,9 @@ traces (see [`parity/`](parity/README.md)).
 |---|---|
 | C/C++ reference build | Playable on Linux x86_64; MSVC x86 build available |
 | File formats (`hl-formats`) | BSP v30, WAD3, PAK, SPR, WAV, MDL, entity lump; DEM header/directory and Xash3D records |
-| Player movement (`hl-physics`) | Full `pm_shared` step with brush entities; 5 of 9 oracle scenarios match |
+| Player movement (`hl-physics`) | Full `pm_shared` step with brush entities; 11 of 11 oracle scenarios match |
 | Engine (`hl-engine`) | Installation discovery, VFS, map load, collision world |
-| Game (`hl-game`) | Entity table, player spawn, headless movement loop |
+| Game (`hl-game`) | Entity table, player spawn, headless movement loop; sliding brush doors, `trigger_auto`, `multi_manager` |
 | Tools (`hl-bin`) | `info`, `map`, `trace`, `simulate` |
 | Renderer | Not started |
 
