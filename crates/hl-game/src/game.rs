@@ -281,12 +281,12 @@ impl Game {
             for pe in self.collision.entities.iter_mut() {
                 if pe.info == button.entity_id as i32 {
                     pe.origin = button.origin;
-                    pe.angles = Vec3::ZERO;
+                    pe.angles = button.angles;
                 }
             }
             if let Some(entity) = self.entities.get_mut(button.entity_id) {
                 entity.origin = button.origin;
-                entity.angles = Vec3::ZERO;
+                entity.angles = button.angles;
             }
         }
 
@@ -612,7 +612,7 @@ struct ButtonState {
     move_dur: f64,
     progress: f32,
     auto_return_at: Option<f64>,
-    pending_target: Option<String>,
+    angles: Vec3,
 }
 
 impl ButtonState {
@@ -646,10 +646,6 @@ impl ButtonState {
                 let t = self.progress;
                 self.origin = self.move_from_pos + (self.move_to_pos - self.move_from_pos) * t;
             }
-        }
-        // Fire any deferred target.
-        if let Some(target) = self.pending_target.take() {
-            pending.push((now, target));
         }
     }
 
@@ -702,6 +698,7 @@ impl ButtonState {
 
 fn build_button(entity_id: EntityId, block: &MapEntity, collision: &CollisionWorld) -> ButtonState {
     let origin = block.origin().unwrap_or(Vec3::ZERO);
+    let angles = block.angles().unwrap_or(Vec3::ZERO);
     let speed_raw = parse_f32(block.get("speed"), 40.0);
     let speed = if speed_raw == 0.0 { 40.0 } else { speed_raw };
     let lip = parse_f32(block.get("lip"), 4.0);
@@ -744,13 +741,13 @@ fn build_button(entity_id: EntityId, block: &MapEntity, collision: &CollisionWor
         stay_pushed,
         state: 0,
         origin: pos1,
+        angles,
         moving: false,
         move_from_pos: pos1,
         move_to_pos: pos1,
         move_dur: 0.0,
         progress: 0.0,
         auto_return_at: None,
-        pending_target: None,
     }
 }
 
