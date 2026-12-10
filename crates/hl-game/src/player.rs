@@ -83,6 +83,7 @@ impl Player {
             entity.angles = self.state.angles;
             entity.flags = self.state.flags;
             entity.movetype = self.state.movetype;
+            entity.health = self.health;
         }
     }
 }

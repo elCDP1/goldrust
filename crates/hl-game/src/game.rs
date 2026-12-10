@@ -67,6 +67,7 @@ pub struct Game {
     doors: Vec<DoorState>,
     buttons: Vec<ButtonState>,
     triggers: Vec<TriggerState>,
+    items: Vec<ItemState>,
     pending: Vec<(f64, String)>,
 }
 
@@ -130,6 +131,19 @@ impl Game {
             buttons.push(button);
         }
 
+        // Build item state for pickup entities.
+        let mut items = Vec::new();
+        for (index, block) in blocks.iter().enumerate() {
+            if index == 0 {
+                continue;
+            }
+            let cn = block.classname();
+            if cn == "item_healthkit" || cn == "item_battery" {
+                let item = build_item(index as EntityId, block, cn);
+                items.push(item);
+            }
+        }
+
         // Build trigger state for trigger_once / trigger_multiple brushes.
         let mut triggers = Vec::new();
         for (index, block) in blocks.iter().enumerate() {
@@ -171,6 +185,7 @@ impl Game {
             doors,
             buttons,
             triggers,
+            items,
             pending,
         })
     }
@@ -247,6 +262,11 @@ impl Game {
     /// Entity ids of all trigger brushes.
     pub fn trigger_ids(&self) -> Vec<EntityId> {
         self.triggers.iter().map(|t| t.entity_id).collect()
+    }
+
+    /// Entity ids of all pickup items.
+    pub fn item_ids(&self) -> Vec<EntityId> {
+        self.items.iter().map(|item| item.entity_id).collect()
     }
 
     /// Scheduled target events.
@@ -388,6 +408,47 @@ impl Game {
                 self.entities.remove(*id);
             }
 
+            // Process pickup items whose volume overlaps the player.
+            let player_origin = self.player.state.origin;
+            let mut picked: Vec<EntityId> = Vec::new();
+            for item in self.items.iter_mut() {
+                if item.removed {
+                    continue;
+                }
+                let pmin = player_origin + Vec3::new(-16.0, -16.0, 0.0);
+                let pmax = player_origin + Vec3::new(16.0, 16.0, 72.0);
+                let imin = item.origin + item.mins;
+                let imax = item.origin + item.maxs;
+                if pmax.x < imin.x
+                    || pmin.x > imax.x
+                    || pmax.y < imin.y
+                    || pmin.y > imax.y
+                    || pmax.z < imin.z
+                    || pmin.z > imax.z
+                {
+                    continue;
+                }
+                let mut took = false;
+                match item.kind.as_str() {
+                    "item_healthkit" if self.player.health < 100.0 => {
+                        self.player.health = (self.player.health + 15.0).min(100.0);
+                        took = true;
+                    }
+                    "item_battery" if self.player.armor < 100.0 => {
+                        self.player.armor = (self.player.armor + 15.0).min(100.0);
+                        took = true;
+                    }
+                    _ => {}
+                }
+                if took {
+                    item.removed = true;
+                    picked.push(item.entity_id);
+                }
+            }
+            for id in &picked {
+                self.entities.remove(*id);
+            }
+
             report.origin = self.player.state.origin;
             report.velocity = self.player.state.velocity;
             report.on_ground = self.player.state.on_ground;
@@ -480,7 +541,10 @@ fn entity_solid(classname: &str) -> Solid {
         | "trigger_changelevel"
         | "trigger_hurt"
         | "trigger_push"
-        | "trigger_teleport" => Solid::Trigger,
+        | "trigger_teleport"
+        | "item_healthkit"
+        | "item_battery"
+        | "item_suit" => Solid::Trigger,
         "player" => Solid::Bbox,
         _ => Solid::Not,
     }
@@ -716,6 +780,33 @@ fn build_trigger(
         mins,
         maxs,
     })
+}
+
+// ---------------------------------------------------------------------------
+// Item state
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct ItemState {
+    entity_id: EntityId,
+    kind: String,
+    origin: Vec3,
+    mins: Vec3,
+    maxs: Vec3,
+    removed: bool,
+}
+
+fn build_item(entity_id: EntityId, block: &MapEntity, kind: &str) -> ItemState {
+    let origin = block.origin().unwrap_or(Vec3::ZERO);
+    // GoldSrc items use a fixed 32x32x16 box.
+    ItemState {
+        entity_id,
+        kind: kind.to_string(),
+        origin,
+        mins: Vec3::new(-16.0, -16.0, 0.0),
+        maxs: Vec3::new(16.0, 16.0, 16.0),
+        removed: false,
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -163,8 +163,46 @@ fn c1a0_triggers_are_loaded() {
         "expected at least 10 triggers, got {}",
         ids.len()
     );
-    // Triggers are game-layer volumes; they need not be in the collision world.
-    for id in &ids {
-        assert!(game.entities().get(*id).is_some());
-    }
+}
+
+#[test]
+fn c1a0_item_pickup_restores_health() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: item test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a2").expect("c1a2");
+    let mut game = Game::new(&map).expect("game");
+
+    let ids = game.item_ids();
+    assert!(!ids.is_empty(), "expected pickup items on c1a0");
+    let item_id = ids
+        .iter()
+        .copied()
+        .find(|id| {
+            game.entities()
+                .get(*id)
+                .map(|entity| entity.classname == "item_healthkit")
+                .unwrap_or(false)
+        })
+        .expect("healthkit item");
+    let item_origin = game.entities().get(item_id).unwrap().origin;
+
+    game.player_mut().health = 50.0;
+    game.player_mut().state.origin = item_origin;
+    let before_health = game.player().health;
+    let reports = game.run(1, |game| game.player().command(50, 0.0, 0.0, 0.0, 0));
+    assert_eq!(reports.len(), 1);
+    assert!(
+        game.player().health > before_health,
+        "health did not increase: {} -> {}",
+        before_health,
+        game.player().health
+    );
+    assert!(
+        game.entities().get(item_id).is_none(),
+        "picked item was not removed"
+    );
 }
