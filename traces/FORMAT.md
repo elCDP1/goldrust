@@ -40,12 +40,14 @@ tick,ox,oy,oz,vx,vy,vz,px,py,pz,buttons,onground,waterlevel,ducking,movetype,onl
 - Floats are written with `{:.6}`. Integers are decimal. `checksum` is
   `0x` plus eight lowercase hex digits.
 - An empty field is allowed only for `touched`.
-- `touched` carries the identifier each side can know. The oracle writes
-  `physents[ent].info`, the server's **edict number**; the Rust replay writes
-  the **entity-lump block index** of its collision world. The numbers differ
-  whenever the game library removes an entity at spawn time. Comparing them
-  needs the game layer's spawn order, so a movement-uniform trace can still be
-  `failed` on this column alone (2026-12-10: `walk_forward`, `walk_backward`).
+- `touched` carries the **model name** of each touched entity, the identity
+  both sides have: `*N` for a brush submodel, `maps/<map>.bsp` for the world.
+  The oracle reads `physents[ent].name`; the Rust replay turns its submodel
+  index into the same string. Edict numbers depend on what the game library
+  removes at spawn time and entity-lump indices depend on the BSP, so neither
+  can be compared across the two sides. Captures older than 2026-12-10 record
+  the edict number instead; the five scenarios that still use them touch
+  nothing in their trace, so the column is empty on both sides.
 
 ## Columns
 
@@ -61,7 +63,7 @@ tick,ox,oy,oz,vx,vy,vz,px,py,pz,buttons,onground,waterlevel,ducking,movetype,onl
 | `ducking` | `1` when `FL_DUCKING` is set | exact |
 | `movetype` | `pmove->movetype` | exact |
 | `onladder` | `1` when `PM_Ladder` found a ladder | exact |
-| `touched` | identifiers of the entities touched this tick, `;` separated | exact (see below) |
+| `touched` | model names of the entities touched this tick, `;` separated | exact (see below) |
 | `checksum` | FNV-1a over the origin and velocity `f32` bits | informational |
 
 Integer and flag fields must match exactly. Floats use one tolerance for the

@@ -1,7 +1,9 @@
-# Bunny hop: hold forward, tap jump every time the player lands.
+# Bunny hop in the open c1a0 deathmatch area: hold forward, tap jump every
+# time the player lands. Away from the moving door of the single-player start.
 map c1a0
 msec 50
-ticks 200
-spawn auto
-input 0 199 forward 320
-bhop 199
+ticks 50
+spawn -621 -1000 -166
+yaw 90
+input 0 49 forward 320
+bhop 49

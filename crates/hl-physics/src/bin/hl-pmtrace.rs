@@ -58,7 +58,7 @@ fn main() -> ExitCode {
 
 const USAGE: &str = "\
 usage:
-  hl-pmtrace run     --assets DIR --scenario FILE --out FILE [--source goldrust]
+  hl-pmtrace run     --assets DIR --scenario FILE --out FILE [--source goldrust] [--yaw DEGREES]
   hl-pmtrace import  --oracle FILE --out FILE
   hl-pmtrace replay  --assets DIR --oracle FILE --out FILE
   hl-pmtrace script  --scenario FILE --out FILE [--msec 50]
@@ -108,8 +108,15 @@ fn command_run(args: &[String]) -> Result<(), String> {
 
     let mut world =
         CollisionWorld::from_map(&bsp).map_err(|error| format!("collision world: {error}"))?;
+    let yaw: f32 = flag(args, "--yaw")
+        .map(|value| value.parse())
+        .transpose()
+        .map_err(|_| "bad --yaw".to_string())?
+        .unwrap_or(scenario.yaw);
+
     let mut state = PlayerState {
         origin: spawn + Vec3::new(0.0, 0.0, 1.0 + scenario.spawn_z),
+        angles: Vec3::new(0.0, yaw, 0.0),
         velocity: Vec3::ZERO,
         view_offset: Vec3::new(0.0, 0.0, 28.0),
         on_ground: -1,
@@ -150,7 +157,7 @@ fn command_run(args: &[String]) -> Result<(), String> {
         }
 
         let mut cmd = Usercmd {
-            view_angles: Vec3::ZERO,
+            view_angles: Vec3::new(0.0, yaw, 0.0),
             forward_move: actions.forward,
             side_move: actions.side,
             up_move: 0.0,
@@ -159,7 +166,7 @@ fn command_run(args: &[String]) -> Result<(), String> {
         };
         let report = player_move(&params, &mut cmd, &mut state, &mut world);
 
-        let touched = touched_ids(&state, &world);
+        let touched = touched_ids(&state, &world, &scenario.map);
 
         let checksum = checksum(&state);
         let _ = writeln!(
@@ -197,31 +204,27 @@ fn command_run(args: &[String]) -> Result<(), String> {
 
 /// Entity identifiers touched this tick, formatted for the trace.
 ///
-/// The oracle records `physents[ent].info`, the entity number the server gave
-/// the edict. The replay records the same field from its own collision world,
-/// which is the entity-lump block index: the two coincide only after the game
-/// layer reproduces the server's spawn and removal order.
-fn touched_ids(state: &PlayerState, world: &CollisionWorld) -> String {
-    let ids: BTreeSet<i32> = state
+/// Both sides name a touched entity by its **model name**, as the oracle's
+/// `physent_t.name` holds it: `*N` for a brush submodel, `maps/<map>.bsp` for
+/// the world. Edict numbers and entity-lump indices depend on the game's spawn
+/// and removal order, so they cannot be compared; a model name can.
+fn touched_ids(state: &PlayerState, world: &CollisionWorld, map: &str) -> String {
+    let names: BTreeSet<String> = state
         .touched
         .iter()
         .filter_map(|trace| {
             if trace.ent < 0 {
                 return None;
             }
-            let index = trace.ent as usize;
-            Some(
-                world
-                    .entities
-                    .get(index)
-                    .map_or(trace.ent, |entity| entity.info),
-            )
+            let entity = world.entities.get(trace.ent as usize)?;
+            Some(match entity.model {
+                Some(0) => format!("maps/{map}.bsp"),
+                Some(number) => format!("*{number}"),
+                None => "?".to_string(),
+            })
         })
         .collect();
-    ids.iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(";")
+    names.into_iter().collect::<Vec<_>>().join(";")
 }
 
 fn checksum(state: &PlayerState) -> u32 {
@@ -725,7 +728,7 @@ fn command_replay(args: &[String]) -> Result<(), String> {
         };
         let report = player_move(&params, &mut cmd, &mut state, &mut world);
 
-        let touched = touched_ids(&state, &world);
+        let touched = touched_ids(&state, &world, &map);
         trace_row(
             &mut csv,
             row.tick,

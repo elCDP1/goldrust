@@ -12,10 +12,10 @@ rules read `CONTRIBUTING.md`.
 |---|---|---|
 | H0. Structure, governance and environment | **closed** | `WORKSPACE.md`, 9-crate workspace, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` on `a7c6528`; later fix in `a6ac6d7` |
 | H1. Playable C/C++ base | **done (x86_64 and MSVC x86)** | `docs/fase1.md` for x86_64; `scripts/build-reference-x86.ps1` builds `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll`, `xash_ded.dll` (PE32 i386) on Windows |
-| H2. Oracle baseline | **in progress**: 9 genuine captures, 5 pass | `parity/run_parity.sh` on 2026-12-10: 5 passed, 4 failed, 0 blocked. `walk_forward` and `walk_backward` match in every movement field and differ only in the `touched` entity identifier (oracle edict number vs entity-lump block index). `wall` and `bhop` still diverge in movement |
+| H2. Oracle baseline | **done**: 9 genuine captures, 9 pass | `parity/run_parity.sh` on 2026-12-10: 9 passed, 0 failed, 0 blocked. Every scenario runs in the open c1a0 deathmatch area with an explicit `spawn` and `yaw`, and `touched` records the model name of each entity, so no edict number or moving door can make the comparison depend on the game layer (ADR-017) |
 | H3. Catalogued differences | **in progress** | the four differences are attributed: missing door/edict identity (ADR-015) and the moving `doorbars` door near the c1a0 spawn; no tolerance was raised |
 | H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR, WAV, MDL, entity lump. DEM: `HLDEMO` and `IDEM` headers, directory and the Xash3D record stream; `HLDEMO` records are documented as unparsed (ADR-016) |
-| H5. `hl-math` + `hl-physics` | **parity in progress** | complete player step; collision world now loads the map's solid brush entities (`CollisionWorld::from_map`); 2026-12-10 parity 5/9 |
+| H5. `hl-math` + `hl-physics` | **verified against the oracle** | complete player step; collision world loads the map's solid brush entities (`CollisionWorld::from_map`); 2026-12-10 parity 9/9 |
 | H6. `hl-engine` | **in progress** | installation discovery, VFS (loose then PAK), BSP map load, entity list, collision world. No window, sound or frame host |
 | H7. `hl-game` | **in progress** | entity table, player spawn, one-tick movement loop on `c1a0`. No AI, weapons, doors, triggers or save/load |
 | H8. `hl-render` | pending | — |

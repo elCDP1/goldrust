@@ -81,6 +81,9 @@ pub struct Scenario {
     pub spawn: Option<Vec3>,
     /// Extra height above the spawn point.
     pub spawn_z: f32,
+    /// View yaw (degrees) sent with every command; the engine copies it into the
+    /// player's `v_angle`, so it also sets the walking direction.
+    pub yaw: f32,
     /// Input phases; later phases win where they overlap.
     pub phases: Vec<InputPhase>,
     /// When set, press jump on every tick where the player is on the ground.
@@ -109,6 +112,7 @@ pub fn parse_scenario(default_name: &str, text: &str) -> Result<Scenario, String
         ticks: 0,
         spawn: None,
         spawn_z: 0.0,
+        yaw: 0.0,
         phases: Vec::new(),
         bhop_until: None,
     };
@@ -160,6 +164,13 @@ pub fn parse_scenario(default_name: &str, text: &str) -> Result<Scenario, String
                     .ok_or_else(|| error("spawn_z needs a value".into()))?
                     .parse()
                     .map_err(|_| error("bad spawn_z".into()))?;
+            }
+            "yaw" => {
+                scenario.yaw = rest
+                    .first()
+                    .ok_or_else(|| error("yaw needs a value".into()))?
+                    .parse()
+                    .map_err(|_| error("bad yaw".into()))?;
             }
             "input" => {
                 if rest.len() < 3 {
@@ -302,7 +313,7 @@ pub fn expand(scenario: &Scenario, target_msec: i32) -> Result<Script, String> {
                 forward: actions.forward,
                 side: actions.side,
                 up: 0.0,
-                angles: Vec3::ZERO,
+                angles: Vec3::new(0.0, scenario.yaw, 0.0),
                 autojump,
             });
         }
@@ -626,15 +637,15 @@ mod tests {
 
     #[test]
     fn later_phase_replaces_the_earlier_one_as_a_whole() {
-        // `walk_forward` has `input 0 59 forward 320` and `input 20 39 jump`.
-        // The jump phase replaces the walking phase for ticks 20..=39; it does
-        // not merge with it, so the forward request is dropped there.
-        let scenario = parse_scenario("walk_forward", WALK).unwrap();
+        // The jump phase replaces the walking phase for its ticks; it does not
+        // merge with it, so the forward request is dropped there.
+        let text = "map c1a0\nticks 100\ninput 0 59 forward 320\ninput 60 79 jump\ninput 80 99 forward 320\n";
+        let scenario = parse_scenario("phases", text).unwrap();
         let before = scenario.actions_at(20);
         assert_eq!((before.forward, before.buttons), (320.0, 0));
         let during = scenario.actions_at(60);
         assert_eq!((during.forward, during.buttons), (0.0, IN_JUMP));
-        let after = scenario.actions_at(100);
+        let after = scenario.actions_at(80);
         assert_eq!((after.forward, after.buttons), (320.0, 0));
     }
 
@@ -679,7 +690,11 @@ mod tests {
         let script = expand(&scenario, 100);
         assert!(script.is_err(), "100 ms exceeds the 50 ms server limit");
         let script = expand(&scenario, 50).unwrap();
-        assert_eq!(script.rows.len(), 100, "one command per 50 ms tick");
+        assert_eq!(
+            script.rows.len(),
+            scenario.ticks,
+            "one command per 50 ms tick"
+        );
     }
 
     #[test]
@@ -714,7 +729,7 @@ mod tests {
         let scenario = parse_scenario("bhop", BHOP).unwrap();
         let script = expand(&scenario, 50).unwrap();
         assert!(script.rows.iter().all(|row| row.autojump));
-        assert_eq!(script.rows.len(), 200);
+        assert_eq!(script.rows.len(), scenario.ticks);
 
         let short = parse_scenario("x", "map c1a0\nticks 4\nbhop 1\n").unwrap();
         let script = expand(&short, 50).unwrap();
@@ -835,7 +850,7 @@ mod tests {
         ));
 
         let mut cmds = consumed(&script);
-        cmds[0].angles = Vec3::new(0.0, 90.0, 0.0);
+        cmds[0].angles = Vec3::new(0.0, 123.0, 0.0);
         assert!(matches!(
             verify_consumption(&script, &cmds),
             Err(Mismatch::Field { field: "yaw", .. })

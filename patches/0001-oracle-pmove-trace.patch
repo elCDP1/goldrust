@@ -9,7 +9,7 @@
 
 --- a/pm_shared/pm_shared.c
 +++ b/pm_shared/pm_shared.c
-@@ -3373,6 +3373,120 @@
+@@ -3373,6 +3373,125 @@
  and client.  This will ensure that prediction behaves appropriately.
  */
  
@@ -120,7 +120,12 @@
 +	{
 +		int ent = pm->touchindex[i].ent;
 +		if( ent >= 0 && ent < pm->numphysent )
-+			fprintf( gr_oracle_file, i ? ";%d" : "%d", pm->physents[ent].info );
++		{
++			/* Model name, not the edict number: the number depends on what the
++			   game library removes at spawn time, the model name does not. */
++			const char *name = pm->physents[ent].name;
++			fprintf( gr_oracle_file, i ? ";%s" : "%s", name ? name : "" );
++		}
 +	}
 +	fprintf( gr_oracle_file, "\n" );
 +	fflush( gr_oracle_file );
@@ -130,7 +135,7 @@
  void PM_Move( struct playermove_s *ppmove, int server )
  {
  	assert( pm_shared_initialized );
-@@ -3381,7 +3495,9 @@
+@@ -3381,7 +3500,9 @@
  
  	//pmove->Con_Printf( "PM_Move: %g, frametime %g, onground %i\n", pmove->time, pmove->frametime, pmove->onground );
  	
@@ -141,7 +146,7 @@
  
  	if( pmove->onground != -1 )
  	{
-@@ -3398,6 +3514,8 @@
+@@ -3398,6 +3519,8 @@
  	{
  		pmove->friction = 1.0f;
  	}

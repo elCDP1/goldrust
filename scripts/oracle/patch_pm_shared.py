@@ -124,7 +124,12 @@ static void GR_OracleTick( playermove_t *pm, int server )
 	{
 		int ent = pm->touchindex[i].ent;
 		if( ent >= 0 && ent < pm->numphysent )
-			fprintf( gr_oracle_file, i ? ";%d" : "%d", pm->physents[ent].info );
+		{
+			/* Model name, not the edict number: the number depends on what the
+			   game library removes at spawn time, the model name does not. */
+			const char *name = pm->physents[ent].name;
+			fprintf( gr_oracle_file, i ? ";%s" : "%s", name ? name : "" );
+		}
 	}
 	fprintf( gr_oracle_file, "\n" );
 	fflush( gr_oracle_file );

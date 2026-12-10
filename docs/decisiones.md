@@ -470,3 +470,29 @@ frame counts.
 server. Completing `HLDEMO` records needs the exact C struct sizes, which
 belong with the network protocol work (H6/H7). Tests build both headers
 synthetically; no `.dem` file is part of the repository.
+
+## ADR-017 - Touched entities by model name, and scenarios that set spawn and yaw
+
+**Context.** The oracle recorded `physents[ent].info`, the server's edict number,
+while the replay recorded the entity-lump block index of its own collision world.
+The two differ by whatever the game library removes at spawn time (50 entities on
+`c1a0`), so a movement-uniform trace still failed on that column alone. Also, the
+single-player start of `c1a0` stands 150 units from the moving `doorbars` door, so
+`walk_forward` reached it at tick 8 and `wall` and `bhop` measured the door, not a
+wall. The script also could not choose the walking direction: the original client
+sends its view angle, and the capture ignored the script's.
+
+**Decision.** Both sides name a touched entity by its **model name**: the oracle
+writes `physents[ent].name`, the replay writes `*N` for submodel `N` and
+`maps/<map>.bsp` for the world. Model names do not depend on edict order. The
+scenario format gained `yaw`; it goes into every scripted usercmd, the game
+library copies it into `v_angle`, and the engine hands it to `PM_Move`. Every
+scenario now names an explicit `spawn` in the open deathmatch area of `c1a0`,
+away from the moving door and from the NPC that stands in that area.
+
+**Consequences.** `parity/run_parity.sh` reports 9 passed, 0 failed. Raw captures
+made before this change record edict numbers and must be recaptured; the imported
+reference traces are the ones in `traces/reference/`. A scenario that touches
+nothing is unaffected. `capture_scripted.sh` now keeps the expanded script in
+`traces/scripts/`, so `import_all.sh` can verify every capture against the exact
+input that produced it.

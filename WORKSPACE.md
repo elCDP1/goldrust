@@ -22,7 +22,7 @@
 | Game (`hl-game`) | Entity table with free list and tick-based thinking, player entity, one-tick movement loop on a real map. No AI, weapons, doors or triggers |
 | Tools (`hl-bin`) | `info`, `map`, `trace`, `simulate`: all run Rust code, no C engine |
 | Renderer (`hl-render`) | Empty crate |
-| Parity harness | Works end to end: 9 captures, replay, comparator. 5 passed, 4 failed, 0 blocked (2026-12-10) |
+| Parity harness | Works end to end: 9 captures, replay, comparator. 9 passed, 0 failed, 0 blocked (2026-12-10) |
 | Oracle build (MSVC x86) | `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll` and `xash_ded.dll` build with MSVC x86 and are PE32 i386; no per-tick capture hook yet |
 | Playable reference build | Xash3D FWGS + hlsdk-portable on Linux x86_64 (Phase 1) |
 | CI | None configured |

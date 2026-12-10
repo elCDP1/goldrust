@@ -1,7 +1,9 @@
-# Walk forward from the spawn for two seconds.
+# Walk forward for one and a half seconds from the c1a0 deathmatch start,
+# in the open part of the map away from the moving door of the single-player
+# start.
 map c1a0
 msec 50
-ticks 120
-spawn auto
-input 0 119 forward 320
-input 40 79 jump
+ticks 30
+spawn -621 -1000 -166
+yaw 90
+input 0 29 forward 320

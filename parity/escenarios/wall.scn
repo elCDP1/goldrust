@@ -1,6 +1,9 @@
-# Walk into the world geometry for four seconds: the player must stop.
+# Walk into a static wall for two and a half seconds: the player must stop and
+# stay stopped. From a floor tile of the c1a0 deathmatch area that has no NPC
+# and no moving door in the way.
 map c1a0
 msec 50
-ticks 240
-spawn auto
-input 0 239 forward 320
+ticks 50
+spawn -621 -700 -179.96875
+yaw 270
+input 0 49 forward 320

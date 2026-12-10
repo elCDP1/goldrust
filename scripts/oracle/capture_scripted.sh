@@ -39,6 +39,11 @@ PMTRACE="$ROOT/target/debug/hl-pmtrace"
 MAP="$(sed -n 's/^map[[:space:]]\+//p' "$SCENARIO" | head -1)"
 "$PMTRACE" script --scenario "$SCENARIO" --out "$SCRIPT" --msec "$MSEC" >/dev/null || exit 1
 
+# Keep the exact input next to the traces: import_all.sh checks every capture
+# against this copy before it imports it.
+mkdir -p "$ROOT/traces/scripts"
+cp "$SCRIPT" "$ROOT/traces/scripts/$NAME.oracle.csv"
+
 STAGE="$(bash "$ROOT/scripts/oracle/stage_game_dir.sh" "$PATCHED" | tail -1)" || exit 1
 
 rm -f "$RAW" "$SCRIPT.done"
