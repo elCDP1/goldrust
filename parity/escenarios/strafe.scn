@@ -1,7 +1,7 @@
 # Strafe right, then left, without changing the view angles.
 map c1a0
-msec 100
-ticks 80
+msec 50
+ticks 160
 spawn auto
-input 0 39 moveright 320
-input 40 79 moveleft 320
+input 0 79 moveright 320
+input 80 159 moveleft 320

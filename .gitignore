@@ -78,6 +78,7 @@ analysis/
 # -----------------------------------------------------------------------------
 traces/demos/
 traces/raw/
+traces/scripts/
 traces/out/
 traces/*.zip
 

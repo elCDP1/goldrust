@@ -1,7 +1,7 @@
 # Drop from a small height and land on the floor.
 map c1a0
-msec 100
-ticks 80
+msec 50
+ticks 160
 spawn auto
-spawn_z 64
-input 0 79 nothing
+spawn_z 32
+input 0 159 nothing

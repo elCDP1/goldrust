@@ -69,18 +69,49 @@ difference does not fail the tolerance check: it shows drift below the printed
 precision. A trace can pass within tolerance and still drift; both facts are
 reported.
 
-`msec` is the nominal tick length. An oracle capture replays the reference
-build's own usercmd stream, which can contain a few 0 ms ticks while the client
-stalls; the per-tick `msec` lives in the raw capture (`traces/raw/`, ignored by
-Git), and the v1 file cannot be replayed without it. The Rust trace is produced
-by `hl-pmtrace replay` from that raw capture, not from a synthetic scenario.
+`msec` is the nominal tick length. Oracle captures use 50 ms because the
+server splits longer commands. The per-tick `msec` and the command itself live
+in the raw capture (`traces/raw/`, ignored by Git), and the v1 file cannot be
+replayed without them. The Rust trace is produced by `hl-pmtrace replay` from
+that raw capture, not from a synthetic scenario.
+
+## Input script (`goldrust-script v1`)
+
+The reference server takes its input from a script, one row per authoritative
+move (see ADR-014). `hl-pmtrace script` writes it from a scenario, so the Rust
+step and the reference run the same commands:
+
+```text
+# goldrust-script v1
+# map=c1a0
+# scenario=jump
+# ticks=100
+# spawn_z=0
+msec,buttons,forward,side,up,autojump
+50,0,0.0,0.0,0.0,0
+50,2,320.0,0.0,0.0,0
+```
+
+- `buttons` uses the GoldSrc bits (`IN_JUMP` 2, `IN_DUCK` 4, `IN_USE` 32).
+- `autojump` 1 asks the server to press `IN_JUMP` only while the player is on
+  the ground, which is how bunny hop input follows the real server state.
+- `spawn_z` offsets the player up before the first move. No other spawn
+  override exists; the map's `info_player_start` is the origin.
+- `hl-pmtrace verify-input --script S --oracle RAW` proves that every row was
+  consumed exactly once with the same `msec`, buttons and axes. A capture that
+  fails the check is not imported.
+
+The script is derived data: `traces/scripts/` is ignored by Git and
+regenerated from `parity/escenarios/`.
 
 A divergence is a **bug**, a **mechanic** (intended, documented) or
 **unknown**. Unknown divergences are never accepted silently.
 
 ## Determinism rules
 
-- Inputs are a scenario file and a fixed `msec`; never wall-clock time.
+- Inputs are a scenario file and a fixed `msec`; never wall-clock time. The
+  reference consumes the expanded script, so a key binding, a slow frame or a
+  missing key cannot change the input.
 - The simulation starts at a fixed origin and zero velocity, and the scenario
   states the map. No save game, `config.cfg` or `skill.cfg` is read.
 - The oracle must run with a versioned clean config (ADR-008).
