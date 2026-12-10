@@ -206,3 +206,65 @@ fn c1a0_item_pickup_restores_health() {
         "picked item was not removed"
     );
 }
+
+#[test]
+fn c1a2_hurt_trigger_damages_player() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: hurt trigger test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a2").expect("c1a2");
+
+    let ids = {
+        let game = Game::new(&map).expect("game");
+        game.hurt_trigger_ids()
+    };
+    assert!(!ids.is_empty(), "expected hurt triggers");
+
+    let mut changed = false;
+    for id in ids {
+        let mut game = Game::new(&map).expect("game");
+        let center = game.hurt_trigger_center(id).expect("center");
+        game.player_mut().health = 100.0;
+        game.player_mut().state.origin = center;
+        game.run(10, |game| game.player().command(50, 0.0, 0.0, 0.0, 0));
+        if (game.player().health - 100.0).abs() > 0.001 {
+            changed = true;
+            break;
+        }
+    }
+    assert!(changed, "no hurt trigger changed player health");
+}
+
+#[test]
+fn c1a2_push_trigger_moves_player() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: push trigger test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a2").expect("c1a2");
+
+    let ids = {
+        let game = Game::new(&map).expect("game");
+        game.push_trigger_ids()
+    };
+    assert!(!ids.is_empty(), "expected push triggers");
+
+    let mut moved = false;
+    for id in ids {
+        let mut game = Game::new(&map).expect("game");
+        let center = game.push_trigger_center(id).expect("center");
+        game.player_mut().state.origin = center;
+        let reports = game.run(1, |game| game.player().command(50, 0.0, 0.0, 0.0, 0));
+        let last = reports.last().unwrap();
+        if last.velocity.length() > 0.01 || game.player().state.base_velocity.length() > 0.01 {
+            moved = true;
+            break;
+        }
+    }
+    assert!(moved, "no push trigger changed player velocity");
+}

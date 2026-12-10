@@ -67,6 +67,8 @@ pub struct Game {
     doors: Vec<DoorState>,
     buttons: Vec<ButtonState>,
     triggers: Vec<TriggerState>,
+    hurt_triggers: Vec<HurtTriggerState>,
+    push_triggers: Vec<PushTriggerState>,
     items: Vec<ItemState>,
     pending: Vec<(f64, String)>,
 }
@@ -144,6 +146,36 @@ impl Game {
             }
         }
 
+        // Build hurt trigger state.
+        let mut hurt_triggers = Vec::new();
+        for (index, block) in blocks.iter().enumerate() {
+            if index == 0 {
+                continue;
+            }
+            if block.classname() != "trigger_hurt" {
+                continue;
+            }
+            let bsp = map.bsp();
+            if let Some(trigger) = build_hurt_trigger(index as EntityId, block, bsp) {
+                hurt_triggers.push(trigger);
+            }
+        }
+
+        // Build push trigger state.
+        let mut push_triggers = Vec::new();
+        for (index, block) in blocks.iter().enumerate() {
+            if index == 0 {
+                continue;
+            }
+            if block.classname() != "trigger_push" {
+                continue;
+            }
+            let bsp = map.bsp();
+            if let Some(trigger) = build_push_trigger(index as EntityId, block, bsp) {
+                push_triggers.push(trigger);
+            }
+        }
+
         // Build trigger state for trigger_once / trigger_multiple brushes.
         let mut triggers = Vec::new();
         for (index, block) in blocks.iter().enumerate() {
@@ -185,6 +217,8 @@ impl Game {
             doors,
             buttons,
             triggers,
+            hurt_triggers,
+            push_triggers,
             items,
             pending,
         })
@@ -267,6 +301,32 @@ impl Game {
     /// Entity ids of all pickup items.
     pub fn item_ids(&self) -> Vec<EntityId> {
         self.items.iter().map(|item| item.entity_id).collect()
+    }
+
+    /// Entity ids of all hurt triggers.
+    pub fn hurt_trigger_ids(&self) -> Vec<EntityId> {
+        self.hurt_triggers.iter().map(|t| t.entity_id).collect()
+    }
+
+    /// Entity ids of all push triggers.
+    pub fn push_trigger_ids(&self) -> Vec<EntityId> {
+        self.push_triggers.iter().map(|t| t.entity_id).collect()
+    }
+
+    /// Center of a hurt trigger's volume.
+    pub fn hurt_trigger_center(&self, id: EntityId) -> Option<Vec3> {
+        self.hurt_triggers
+            .iter()
+            .find(|t| t.entity_id == id)
+            .map(|t| t.origin + (t.mins + t.maxs) * 0.5)
+    }
+
+    /// Center of a push trigger's volume.
+    pub fn push_trigger_center(&self, id: EntityId) -> Option<Vec3> {
+        self.push_triggers
+            .iter()
+            .find(|t| t.entity_id == id)
+            .map(|t| t.origin + (t.mins + t.maxs) * 0.5)
     }
 
     /// Scheduled target events.
@@ -448,6 +508,92 @@ impl Game {
             for id in &picked {
                 self.entities.remove(*id);
             }
+
+            // Process hurt triggers.
+            let player_origin = self.player.state.origin;
+            let now = self.time;
+            let hurt_remove: Vec<EntityId> = Vec::new();
+            let mut hurt_targets: Vec<String> = Vec::new();
+            for trigger in self.hurt_triggers.iter_mut() {
+                if trigger.removed {
+                    continue;
+                }
+                let local = if trigger.angles == Vec3::ZERO {
+                    player_origin - trigger.origin
+                } else {
+                    let yaw = -trigger.angles.y.to_radians();
+                    let (s, c) = (yaw.sin(), yaw.cos());
+                    let d = player_origin - trigger.origin;
+                    Vec3::new(d.x * c - d.y * s, d.x * s + d.y * c, d.z)
+                };
+                if local.x < trigger.mins.x
+                    || local.y < trigger.mins.y
+                    || local.z < trigger.mins.z
+                    || local.x > trigger.maxs.x
+                    || local.y > trigger.maxs.y
+                    || local.z > trigger.maxs.z
+                {
+                    continue;
+                }
+                if now < trigger.dmgtime {
+                    continue;
+                }
+                let fldmg = trigger.dmg * 0.5;
+                if fldmg < 0.0 {
+                    self.player.health = (self.player.health - fldmg).min(100.0);
+                } else {
+                    self.player.health = (self.player.health - fldmg).max(0.0);
+                }
+                trigger.dmgtime = now + 0.5;
+                if let Some(target) = trigger.target.clone() {
+                    hurt_targets.push(target);
+                    if trigger.target_once {
+                        trigger.target = None;
+                    }
+                }
+            }
+            for target in hurt_targets {
+                self.fire_target(&target);
+            }
+
+            // Process push triggers.
+            let mut push_remove: Vec<EntityId> = Vec::new();
+            for trigger in self.push_triggers.iter_mut() {
+                if trigger.removed {
+                    continue;
+                }
+                let local = if trigger.angles == Vec3::ZERO {
+                    player_origin - trigger.origin
+                } else {
+                    let yaw = -trigger.angles.y.to_radians();
+                    let (s, c) = (yaw.sin(), yaw.cos());
+                    let d = player_origin - trigger.origin;
+                    Vec3::new(d.x * c - d.y * s, d.x * s + d.y * c, d.z)
+                };
+                if local.x < trigger.mins.x
+                    || local.y < trigger.mins.y
+                    || local.z < trigger.mins.z
+                    || local.x > trigger.maxs.x
+                    || local.y > trigger.maxs.y
+                    || local.z > trigger.maxs.z
+                {
+                    continue;
+                }
+                if trigger.once {
+                    self.player.state.velocity += trigger.movedir * trigger.speed;
+                    if self.player.state.velocity.z > 0.0 {
+                        self.player.state.flags &= !hl_physics::state::FL_ONGROUND;
+                    }
+                    trigger.removed = true;
+                    push_remove.push(trigger.entity_id);
+                } else {
+                    self.player.state.base_velocity = trigger.movedir * trigger.speed;
+                }
+            }
+            for id in &push_remove {
+                self.entities.remove(*id);
+            }
+            let _ = hurt_remove;
 
             report.origin = self.player.state.origin;
             report.velocity = self.player.state.velocity;
@@ -741,6 +887,18 @@ struct TriggerState {
     maxs: Vec3,
 }
 
+fn model_bounds_bsp(bsp: &hl_formats::bsp::Bsp, block: &MapEntity) -> (Vec3, Vec3) {
+    if let Some(number) = block.model_index() {
+        bsp.models()
+            .ok()
+            .and_then(|models| models.get(number).copied())
+            .map(|m| (m.mins, m.maxs))
+            .unwrap_or((Vec3::ZERO, Vec3::ZERO))
+    } else {
+        (Vec3::ZERO, Vec3::ZERO)
+    }
+}
+
 fn build_trigger(
     entity_id: EntityId,
     block: &MapEntity,
@@ -749,15 +907,7 @@ fn build_trigger(
     let target = block.get("target").map(str::to_string)?;
     let origin = block.origin().unwrap_or(Vec3::ZERO);
     let angles = block.angles().unwrap_or(Vec3::ZERO);
-    let (mins, maxs) = if let Some(number) = block.model_index() {
-        bsp.models()
-            .ok()
-            .and_then(|models| models.get(number).copied())
-            .map(|m| (m.mins, m.maxs))
-            .unwrap_or((Vec3::ZERO, Vec3::ZERO))
-    } else {
-        (Vec3::ZERO, Vec3::ZERO)
-    };
+    let (mins, maxs) = model_bounds_bsp(bsp, block);
     let delay = parse_f32(block.get("delay"), 0.0);
     let cn = block.classname();
     let once = cn == "trigger_once";
@@ -807,6 +957,96 @@ fn build_item(entity_id: EntityId, block: &MapEntity, kind: &str) -> ItemState {
         maxs: Vec3::new(16.0, 16.0, 16.0),
         removed: false,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Hurt trigger state
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct HurtTriggerState {
+    entity_id: EntityId,
+    origin: Vec3,
+    angles: Vec3,
+    mins: Vec3,
+    maxs: Vec3,
+    dmg: f32,
+    target: Option<String>,
+    target_once: bool,
+    dmgtime: f64,
+    removed: bool,
+}
+
+fn build_hurt_trigger(
+    entity_id: EntityId,
+    block: &MapEntity,
+    bsp: &hl_formats::bsp::Bsp,
+) -> Option<HurtTriggerState> {
+    let origin = block.origin().unwrap_or(Vec3::ZERO);
+    let angles = block.angles().unwrap_or(Vec3::ZERO);
+    let (mins, maxs) = model_bounds_bsp(bsp, block);
+    let dmg = parse_f32(block.get("dmg"), 10.0);
+    let target = block.get("target").map(str::to_string);
+    let target_once = block.spawn_flags() & 1 != 0;
+    Some(HurtTriggerState {
+        entity_id,
+        origin,
+        angles,
+        mins,
+        maxs,
+        dmg,
+        target,
+        target_once,
+        dmgtime: 0.0,
+        removed: false,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Push trigger state
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct PushTriggerState {
+    entity_id: EntityId,
+    origin: Vec3,
+    angles: Vec3,
+    mins: Vec3,
+    maxs: Vec3,
+    speed: f32,
+    movedir: Vec3,
+    once: bool,
+    removed: bool,
+}
+
+fn build_push_trigger(
+    entity_id: EntityId,
+    block: &MapEntity,
+    bsp: &hl_formats::bsp::Bsp,
+) -> Option<PushTriggerState> {
+    let origin = block.origin().unwrap_or(Vec3::ZERO);
+    let angles = block.angles().unwrap_or(Vec3::ZERO);
+    let (mins, maxs) = model_bounds_bsp(bsp, block);
+    let speed_raw = parse_f32(block.get("speed"), 100.0);
+    let speed = if speed_raw == 0.0 { 100.0 } else { speed_raw };
+    let movedir = if angles == Vec3::ZERO {
+        Vec3::new(1.0, 0.0, 0.0)
+    } else {
+        let yaw = angles.y.to_radians();
+        Vec3::new(yaw.cos(), yaw.sin(), 0.0)
+    };
+    let once = block.spawn_flags() & 4 != 0; // SF_TRIG_PUSH_ONCE
+    Some(PushTriggerState {
+        entity_id,
+        origin,
+        angles,
+        mins,
+        maxs,
+        speed,
+        movedir,
+        once,
+        removed: false,
+    })
 }
 
 // ---------------------------------------------------------------------------

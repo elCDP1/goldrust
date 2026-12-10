@@ -19,7 +19,7 @@
 | Missing parsers | `HLDEMO` record payloads (they embed `demo_info_t`, ADR-016) |
 | Player physics | Full player step with world and brush-entity collision. 5 of 9 oracle scenarios match exactly; `walk_forward` and `walk_backward` match in movement and differ only in the `touched` identifier; `wall` and `bhop` still diverge |
 | Engine (`hl-engine`) | Installation discovery, VFS (loose files then PAK), BSP map load, entity list, collision world, frame clock, console variables and commands |
-| Game (`hl-game`) | Entity table with free list and tick-based thinking, player entity, one-tick movement loop on a real map. Sliding brush doors (`func_door`), `func_button`, triggers, `trigger_auto`, `multi_manager` target scheduling, and item health/battery pickups. `Session` integrates engine, map, game and frame clock. No AI, weapons or save/load |
+| Game (`hl-game`) | Entity table with free list and tick-based thinking, player entity, one-tick movement loop on a real map. Sliding brush doors (`func_door`), `func_button`, trigger_once/multiple, trigger_hurt, trigger_push, `trigger_auto`, `multi_manager` target scheduling, and item health/battery pickups. `Session` integrates engine, map, game and frame clock. No AI, weapons or save/load |
 | Tools (`hl-bin`) | `info`, `map`, `trace`, `simulate`: all run Rust code, no C engine |
 | Renderer (`hl-render`) | Empty crate |
 | Parity harness | Works end to end: 11 captures, replay, comparator. 11 passed, 0 failed, 0 blocked (2026-12-10) |

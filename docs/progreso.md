@@ -17,7 +17,7 @@ rules read `CONTRIBUTING.md`.
 | H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR, WAV, MDL, entity lump. DEM: `HLDEMO` and `IDEM` headers, directory and the Xash3D record stream; `HLDEMO` records are documented as unparsed (ADR-016) |
 | H5. `hl-math` + `hl-physics` | **verified against the oracle** | complete player step; collision world loads the map's solid brush entities (`CollisionWorld::from_map`); 2026-12-10 parity 9/9 |
 | H6. `hl-engine` | **in progress** | installation discovery, VFS (loose then PAK), BSP map load, entity list, collision world, frame clock, console variables and commands. No window, sound or renderer |
-| H7. `hl-game` | **in progress** | entity table, player spawn, one-tick movement loop on `c1a0`, sliding brush doors, `func_button`, triggers, `trigger_auto`, `multi_manager`, item pickups, integrated `Session`. No AI, weapons or save/load |
+| H7. `hl-game` | **in progress** | entity table, player spawn, one-tick movement loop on `c1a0`, sliding brush doors, `func_button`, trigger_once/multiple, trigger_hurt, trigger_push, `trigger_auto`, `multi_manager`, item pickups, integrated `Session`. No AI, weapons or save/load |
 | H8. `hl-render` | pending | — |
 | H9. Single 100 % Rust binary | pending | — |
 | H10. Non-mechanic bugs and performance | pending | — |
