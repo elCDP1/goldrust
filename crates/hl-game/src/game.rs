@@ -66,6 +66,7 @@ pub struct Game {
     entity_blocks: Vec<MapEntity>,
     doors: Vec<DoorState>,
     buttons: Vec<ButtonState>,
+    triggers: Vec<TriggerState>,
     pending: Vec<(f64, String)>,
 }
 
@@ -129,6 +130,22 @@ impl Game {
             buttons.push(button);
         }
 
+        // Build trigger state for trigger_once / trigger_multiple brushes.
+        let mut triggers = Vec::new();
+        for (index, block) in blocks.iter().enumerate() {
+            if index == 0 {
+                continue;
+            }
+            let cn = block.classname();
+            if cn != "trigger_once" && cn != "trigger_multiple" {
+                continue;
+            }
+            let bsp = map.bsp();
+            if let Some(trigger) = build_trigger(index as EntityId, block, bsp) {
+                triggers.push(trigger);
+            }
+        }
+
         // trigger_auto with SF_TRIGGER_AUTO (spawnflags & 1) fires on map start.
         let mut pending = Vec::new();
         for block in blocks.iter() {
@@ -153,6 +170,7 @@ impl Game {
             entity_blocks: blocks.to_vec(),
             doors,
             buttons,
+            triggers,
             pending,
         })
     }
@@ -224,6 +242,11 @@ impl Game {
         if let Some(button) = self.buttons.iter_mut().find(|b| b.entity_id == entity_id) {
             button.activate(self.time, &mut self.pending);
         }
+    }
+
+    /// Entity ids of all trigger brushes.
+    pub fn trigger_ids(&self) -> Vec<EntityId> {
+        self.triggers.iter().map(|t| t.entity_id).collect()
     }
 
     /// Scheduled target events.
@@ -319,6 +342,51 @@ impl Game {
                 .collect();
             touched.sort_unstable();
             touched.dedup();
+
+            // Process triggers whose volume contains the player.
+            let player_origin = self.player.state.origin;
+            let now = self.time;
+            let mut to_remove: Vec<EntityId> = Vec::new();
+            for trigger in self.triggers.iter_mut() {
+                if trigger.removed {
+                    continue;
+                }
+                if now < trigger.next_fire_at {
+                    continue;
+                }
+                // Transform the player origin into the trigger's local space.
+                let local = if trigger.angles == Vec3::ZERO {
+                    player_origin - trigger.origin
+                } else {
+                    // Inverse yaw rotation (Z axis) for simplicity.
+                    let yaw = -trigger.angles.y.to_radians();
+                    let (s, c) = (yaw.sin(), yaw.cos());
+                    let d = player_origin - trigger.origin;
+                    Vec3::new(d.x * c - d.y * s, d.x * s + d.y * c, d.z)
+                };
+                if local.x < trigger.mins.x
+                    || local.y < trigger.mins.y
+                    || local.z < trigger.mins.z
+                    || local.x > trigger.maxs.x
+                    || local.y > trigger.maxs.y
+                    || local.z > trigger.maxs.z
+                {
+                    continue;
+                }
+                if let Some(target) = trigger.target.clone() {
+                    self.pending.push((now + f64::from(trigger.delay), target));
+                }
+                if trigger.once {
+                    trigger.removed = true;
+                    to_remove.push(trigger.entity_id);
+                } else {
+                    trigger.next_fire_at = now + f64::from(trigger.wait);
+                }
+            }
+            for id in &to_remove {
+                self.collision.entities.retain(|pe| pe.info != *id as i32);
+                self.entities.remove(*id);
+            }
 
             report.origin = self.player.state.origin;
             report.velocity = self.player.state.velocity;
@@ -588,6 +656,66 @@ fn build_door(entity_id: EntityId, block: &MapEntity, collision: &CollisionWorld
         progress: 0.0,
         auto_close_at: None,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Trigger state
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct TriggerState {
+    entity_id: EntityId,
+    target: Option<String>,
+    delay: f32,
+    wait: f32,
+    once: bool,
+    next_fire_at: f64,
+    removed: bool,
+    origin: Vec3,
+    angles: Vec3,
+    mins: Vec3,
+    maxs: Vec3,
+}
+
+fn build_trigger(
+    entity_id: EntityId,
+    block: &MapEntity,
+    bsp: &hl_formats::bsp::Bsp,
+) -> Option<TriggerState> {
+    let target = block.get("target").map(str::to_string)?;
+    let origin = block.origin().unwrap_or(Vec3::ZERO);
+    let angles = block.angles().unwrap_or(Vec3::ZERO);
+    let (mins, maxs) = if let Some(number) = block.model_index() {
+        bsp.models()
+            .ok()
+            .and_then(|models| models.get(number).copied())
+            .map(|m| (m.mins, m.maxs))
+            .unwrap_or((Vec3::ZERO, Vec3::ZERO))
+    } else {
+        (Vec3::ZERO, Vec3::ZERO)
+    };
+    let delay = parse_f32(block.get("delay"), 0.0);
+    let cn = block.classname();
+    let once = cn == "trigger_once";
+    let wait = if once {
+        -1.0
+    } else {
+        let w = parse_f32(block.get("wait"), 0.2);
+        if w <= 0.0 { 0.2 } else { w }
+    };
+    Some(TriggerState {
+        entity_id,
+        target: Some(target),
+        delay,
+        wait,
+        once,
+        next_fire_at: 0.0,
+        removed: false,
+        origin,
+        angles,
+        mins,
+        maxs,
+    })
 }
 
 // ---------------------------------------------------------------------------

@@ -145,3 +145,26 @@ fn pressing_a_c1a0_button_fires_its_target() {
         game.pending().len()
     );
 }
+
+#[test]
+fn c1a0_triggers_are_loaded() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: trigger test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a0").expect("c1a0");
+    let game = Game::new(&map).expect("game");
+
+    let ids = game.trigger_ids();
+    assert!(
+        ids.len() >= 10,
+        "expected at least 10 triggers, got {}",
+        ids.len()
+    );
+    // Triggers are game-layer volumes; they need not be in the collision world.
+    for id in &ids {
+        assert!(game.entities().get(*id).is_some());
+    }
+}
