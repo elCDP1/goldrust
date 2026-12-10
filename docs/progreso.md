@@ -12,7 +12,7 @@ This file is the live project state. Update it at the end of every session
 |---|---|---|
 | H0. Structure, governance and environment | **closed** | `AGENTS.md`, `WORKSPACE.md`, `WORKFLOW.md`, 9-crate workspace, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` on `a7c6528`; later fix in `a6ac6d7` |
 | H1. Playable C/C++ base | **done (x86_64 and MSVC x86)** | `docs/fase1.md` for x86_64; `scripts/build-reference-x86.ps1` builds `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll`, `xash_ded.dll` (PE32 i386) on Windows |
-| H2. Oracle baseline | **in progress**: capture and comparison work; 2 of 9 scenarios pass | `patches/0001-oracle-pmove-trace.patch` + `scripts/oracle/` capture the server-side `PM_Move` on `c1a0`; `stand_still` (1954 ticks) and `walk_forward` (2429 ticks) pass within 0.01. Jump input did not reach the game through Xvfb, so 7 scenarios stay blocked |
+| H2. Oracle baseline | **in progress**: 5 of 9 scenarios pass | `patches/0001` (trace hook in `PM_Move`) and `patches/0002` (scripted usercmds in `SV_RunCmd`) capture the server-side step on `c1a0`. `stand_still`, `jump`, `land`, `strafe` and `crouch` match within 0.01; `walk_forward`, `wall`, `walk_backward` and `bhop` hit a brush-model entity the Rust world lacks |
 | H3. Catalogued differences | pending | — |
 | H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR (v1/v2), WAV and MDL (studio v10 plus `IDSQ` groups) with unit tests and validation over 125 maps, 9 WADs, 384 sprites, 2,542 sounds and 323 model files in `assets/`. DEM pending |
 | H5. `hl-math` + `hl-physics` | **implementation complete, parity unverified** | `hl-math` complete (14 tests). `hl-physics`: pure `pm_shared` core, complete player step (`PM_PlayerMove` order), hulls from nodes and clip nodes, water, ladders, duck state, entity and brush-model collision, touch list; 83 tests including 8 real-map tests over 125 maps |
@@ -36,7 +36,7 @@ This file is the live project state. Update it at the end of every session
 | Engine (`hl-engine`) | empty | H6 |
 | Render (`hl-render`) | empty | H8 |
 | FFI (`hl-ffi`) | empty | removed in H9 |
-| Parity | 2 passed, 7 blocked | `parity/run_parity.sh` replays the oracle usercmds and exits 1 while any scenario is `blocked`; `traces/reference/` holds the oracle traces, `traces/goldrust/` the Rust ones |
+| Parity | 5 passed, 4 failed, 0 blocked | `parity/run_parity.sh` replays the oracle usercmds and exits 1 while any scenario fails or is blocked; `traces/reference/` holds the oracle traces, `traces/goldrust/` the Rust ones |
 
 ## Verified environment
 
@@ -100,8 +100,10 @@ This file is the live project state. Update it at the end of every session
 
 ## Next step
 
-H2: make jump input reach the game under Xvfb (the recorded cmds never contain
-`IN_JUMP`), then capture jump, land, wall, strafe, backward, bunny hop and
-crouch. After that, add the clean reference config (ADR-008) and an MSVC x86
-capture, and add map spots for water and ladder scenarios.
-Two scenarios now match the oracle; the rest remain unverified.
+H2: add brush-model hulls to the Rust collision world so the four failing
+scenarios can match. The reference shows the cause: on `c1a0` the player meets
+a moving door brush in the spawn corridor at tick 8 and is pushed up and back;
+Rust walks through it. After that, add the clean reference config (ADR-008),
+an MSVC x86 capture, and map spots for water and ladder scenarios.
+Five of nine scenarios now match the oracle; the other four fail on a known
+gap, not on tolerance.

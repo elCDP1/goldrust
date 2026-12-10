@@ -334,5 +334,52 @@ come from the x86_64 reference build, not from MSVC x86, so low-order float
 differences are possible and must be reported as such; two scenarios already
 match within 0.01. The capture needs WSL, Xvfb and xdotool; the run swaps
 `assets/valve/dlls/hl_amd64.so` for the patched build and restores it on exit.
-Jump input through Xvfb did not reach the game (no `IN_JUMP` in any cmd), so the
-jump scenario is still uncaptured.
+The first captures used X11 key presses as input, which never produced
+`IN_JUMP` (no recorded cmd carried bit 2), so ADR-014 replaces that input path.
+
+---
+
+## ADR-014 — Scripted usercmds: inject in `SV_RunCmd`, not in the client
+
+**Date:** 2026-12-09
+**State:** accepted (replaces the keyboard input path of ADR-013)
+
+**Context.** A capture needs exact, repeatable input. The client under Xvfb
+did not deliver `IN_JUMP` from either the space key or `+jump`, and even when
+a key worked, the timing and the resulting `msec` values were wall-clock. The
+usercmd is created by the client (`CL_CreateCmd`), sent to the server and parsed
+in `SV_ExecuteClientMessage`; `SV_RunCmd` then copies it and calls
+`pfnCmdStart`, `SV_SetupPMove` and `pfnPM_Move(pmove, true)`. The `const`
+pointer given to `pfnCmdStart` is therefore not a place to write.
+
+**Decision.** Patch a **copy** of `vendor/xash3d-fwgs` (patches/0002, applied by
+`scripts/oracle/patch_sv_pmove.py`) so `SV_RunCmd` overwrites its own **mutable**
+`usercmd_t` from `traces/scripts/<name>.oracle.csv`:
+
+- After the long-command split and before `SV_SetupMoveInterpolant`,
+  `pfnCmdStart` and `SV_SetupPMove`. One script row therefore maps to exactly
+  one authoritative `PM_Move`, and the game callbacks see the same command.
+- Every field is set (`msec`, `buttons`, `forwardmove`, `sidemove`, `upmove`),
+  so client timing, key bindings and the user's config cannot leak in.
+- `autojump` rows ask the injector to press `IN_JUMP` only while the **server's**
+  `FL_ONGROUND` is set, so bunny hop input follows the real server state.
+- `spawn_z` in the header offsets the player's origin before the first move.
+- When the last row is consumed the injector writes
+  `build/oracle/<name>.done` (`consumed=`, `rows=`) and quits the process, so
+the trace ends exactly where the script ends.
+- The hook is off unless `GOLDRUST_ORACLE_SCRIPT` is set; a malformed row, a
+  missing file or an empty script calls `Sys_Error` instead of running on.
+
+**Alternatives.** Input through X11 (unreliable, no jump). Changing the
+`const` pointer in `pfnCmdStart` (undefined behaviour; the engine passes the
+same object to `SV_SetupPMove`). Client-side prediction injection (wrong
+client).
+
+**Consequences.** `hl-pmtrace script` expands a scenario with the same code
+that runs the Rust step, so both sides get identical input.
+`hl-pmtrace verify-input` compares every scripted row with the cmd the server
+recorded, and `import_all.sh` refuses a capture that fails the check. Results
+on c1a0: `stand_still` (120 ticks) and `jump` (100 ticks) match within 0.01;
+`walk_forward` and `wall` diverge at tick 8, where the reference player is
+pushed by a brush-model entity (a `func_door` all 3 versions of the map place
+in the spawn corridor) that the Rust collision world does not contain.

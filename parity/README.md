@@ -49,31 +49,40 @@ the end of `PM_Move` in `pm_shared.c`; the build is a **copy** of
 hlsdk-portable, never `vendor/` itself.
 
 ```bash
-# inside WSL, where the Linux reference engine lives
+# on Windows (Git Bash); the capture runs inside WSL
 bash scripts/oracle/capture_all.sh stand_still walk_forward jump
-bash scripts/oracle/import_all.sh          # raw -> traces/reference/*.csv
+bash scripts/oracle/import_all.sh          # verify, then raw -> traces/reference/
 ```
 
 What the pipeline does:
 
-1. copies `vendor/hlsdk-portable` to `/tmp/gr-oracle-hlsdk` and applies the
-   hook (`scripts/oracle/patch_pm_shared.py`);
-2. builds `hl_amd64.so` and swaps it into `assets/valve/dlls/` for the run,
+1. `hl-pmtrace script` expands the scenario into
+   `traces/scripts/<name>.oracle.csv` with the same code that runs the Rust
+   step (see `traces/FORMAT.md`, `goldrust-script v1`);
+2. copies `vendor/hlsdk-portable` to `/tmp/gr-oracle-hlsdk` and applies the
+   trace hook (`scripts/oracle/patch_pm_shared.py`);
+3. copies `vendor/xash3d-fwgs` to `/tmp/gr-oracle-engine-tree`, applies the
+   usercmd injector (`scripts/oracle/patch_sv_pmove.py`) and installs the
+   engine into `build/oracle/xash3d-inject`;
+4. builds `hl_amd64.so` and swaps it into `assets/valve/dlls/` for the run,
    restoring the previous library on exit;
-3. starts the client under Xvfb on `c1a0` with `+host_framerate 0.05`, so the
-   server ticks at 50 ms, drives one input pattern, and quits;
-4. the hook writes `traces/raw/<name>.oracle.csv`: the start state, the
+5. starts the engine under Xvfb on `c1a0` with `+host_framerate 0.05`, so the
+   server ticks at 50 ms; `SV_RunCmd` takes one script row per authoritative
+   move, and the run ends by itself after the last row;
+6. the hook writes `traces/raw/<name>.oracle.csv`: the start state, the
    movevars, and per tick the **server's** usercmd and the post-move state;
-5. `hl-pmtrace import` writes `traces/reference/<name>.csv` (v1), and
+7. `hl-pmtrace verify-input` proves every row was consumed once, then
+   `hl-pmtrace import` writes `traces/reference/<name>.csv` (v1), and
    `hl-pmtrace replay` feeds the same usercmds to the Rust step.
 
-The hook is off unless `GOLDRUST_ORACLE_PATH` is set, so the same build plays
+Both hooks are off unless their environment variable is set
+(`GOLDRUST_ORACLE_PATH`, `GOLDRUST_ORACLE_SCRIPT`), so the same builds play
 normally. Client prediction rows are ignored (`pmove->server` filter), so the
 trace is server-authoritative and is not recorded twice.
 
-Input timing is wall-clock; that is harmless, because the recorded usercmd
-stream is replayed exactly. `host_framerate 0.05` gives 50 ms ticks (the server
-chops commands longer than 50 ms).
+The input is the script, not a key press: no window focus, key binding or
+frame timing can change it. `host_framerate 0.05` gives 50 ms ticks (the server
+chops commands longer than 50 ms), and the injector writes `msec` itself.
 
 ## Scenarios
 
@@ -92,3 +101,12 @@ chops commands longer than 50 ms).
 When `traces/raw/<scenario>.oracle.csv` exists, the harness replays that
 oracle's usercmds instead of the scenario file, so both traces see the same
 commands. The scenario file is used only for scenarios without a capture yet.
+
+## Known divergence on c1a0
+
+`walk_forward`, `wall`, `walk_backward` and `bhop` diverge on the first brush
+entity the player meets (tick 8 for the forward runs, tick 26 backwards). The
+reference pushes the player (a moving `func_door` brush in the spawn corridor);
+the Rust collision world contains only the world model, so the player walks
+through. That is a real gap, not a tolerance problem: brush-model collision and
+moving entities are not modelled yet.

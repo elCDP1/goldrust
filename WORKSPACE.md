@@ -21,7 +21,7 @@
 | Engine (`hl-engine`) | Empty crate |
 | Game (`hl-game`) | Empty crate |
 | Renderer (`hl-render`) | Empty crate |
-| Parity harness | Works end to end: oracle capture, replay, comparator. `stand_still` and `walk_forward` on `c1a0` pass within 0.01; 7 scenarios are still `blocked` |
+| Parity harness | Works end to end: scripted oracle capture, input verification, replay, comparator. On `c1a0`: 5 passed, 4 failed, 0 blocked |
 | Oracle build (MSVC x86) | `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll` and `xash_ded.dll` build with MSVC x86 and are PE32 i386; no per-tick capture hook yet |
 | Playable reference build | Xash3D FWGS + hlsdk-portable on Linux x86_64 (Phase 1) |
 | CI | None configured |
@@ -377,14 +377,17 @@ unknown — never silently accepted.
 ```text
 copy of hlsdk-portable + patches/0001-oracle-pmove-trace.patch
   -> hl_amd64.so with an opt-in hook at the end of PM_Move
-  -> Xvfb client on c1a0, +host_framerate 0.05, one input pattern
+copy of xash3d-fwgs + patches/0002-oracle-cmd-inject.patch
+  -> engine that feeds SV_RunCmd one script row per authoritative move
+  -> Xvfb client on c1a0, +host_framerate 0.05
   -> traces/raw/<name>.oracle.csv  (start state, movevars, cmds, state)
+  -> hl-pmtrace verify-input  (every row consumed once)
   -> hl-pmtrace import -> traces/reference/<name>.csv
   -> hl-pmtrace replay -> traces/goldrust/<name>.csv
   -> hl-pmtrace compare / parity/run_parity.sh
 ```
 
-Commands (inside WSL; the Rust side runs on Windows):
+Commands (on Windows; the capture runs inside WSL):
 
 ```bash
 bash scripts/oracle/capture_all.sh stand_still walk_forward
@@ -392,27 +395,44 @@ bash scripts/oracle/import_all.sh
 HL_ASSETS_DIR=... ./parity/run_parity.sh
 ```
 
+The input is `traces/scripts/<name>.oracle.csv`, expanded from the scenario by
+`hl-pmtrace script`. No key press, window focus or frame timing is involved;
+`autojump` rows press jump only while the server reports the player on the
+ground. A capture that does not consume its script is rejected.
+
 The hook records only `pmove->server` calls, so the trace is server-authoritative
 and client prediction is not recorded twice. The swap of
 `assets/valve/dlls/hl_amd64.so` is reverted by a trap even when the run fails.
 
-Measured results on 2026-12-09 (`c1a0`, Linux x86_64 reference build):
+Measured results on 2026-12-09 (`c1a0`, Linux x86_64 reference build, 50 ms
+ticks):
 
 | Scenario | Ticks | Result |
 |---|---|---|
-| `stand_still` | 1954 | within 0.01, bit-identical |
-| `walk_forward` | 2429 | within 0.01; 30 ticks differ at bit level (below 1e-6) |
+| `stand_still` | 120 | within 0.01 |
+| `jump` | 100 | within 0.01; 1 tick differs at bit level |
+| `land` | 160 | within 0.01 (falls 32 units, lands) |
+| `strafe` | 160 | within 0.01; 16 ticks differ at bit level |
+| `crouch` | 200 | within 0.01 (92 ducked ticks) |
+| `walk_forward` | 120 | failed at tick 8 |
+| `wall` | 240 | failed at tick 8 |
+| `walk_backward` | 120 | failed at tick 26 |
+| `bhop` | 200 | failed (autojump pressed on 15 ticks) |
 
-First difference diagnosed: while walking with yaw 180 the tiny lateral
-velocity component (about -2.8e-5) differs in its low bits from the first
-moving tick; positions, velocities and facing match at six decimals, and after
-the player stops at the wall the checksum matches again. Cause is the float
-implementation of the angle-to-vector sine (no mechanic difference), so no
-physics change was made.
+Every one of the nine captures passed `verify-input`: the server consumed each
+script row exactly once with the requested `msec`, buttons and axes.
+
+First remaining divergence (`walk_forward`, `wall`): tick 8 at `x` 354. The
+reference player is pushed up and back by a brush-model entity in the spawn
+corridor (velocity goes from `(-320,0,0)` to `(-64,0,108)`, `onground` -1,
+plane normal about 30 degrees); the Rust collision world holds only the world
+model, so its player walks straight through. `walk_backward` meets the same
+kind of brush at tick 26, `bhop` after it. Fixing it needs brush-model hulls
+and moving entities, which `hl-physics` does not model yet.
 
 Limits: the capture uses the Linux x86_64 build, not MSVC x86, so a bit-level
-difference is expected and is reported. Seven scenarios have no capture yet.
-Reference runs still need a versioned clean config (ADR-008).
+difference is expected and is reported. Reference runs still need a versioned
+clean config (ADR-008).
 
 ---
 
@@ -485,10 +505,11 @@ Reference runs still need a versioned clean config (ADR-008).
 
 ### 9.5 Blocked
 
-- Numeric parity for seven scenarios: they need a capture run each, and the
-  jump input through Xvfb does not reach the game yet.
+- Brush-model collision: the four failing scenarios need hulls for `func_wall`
+  and moving `func_door` entities in the Rust collision world.
 - MSVC x86 oracle traces: the capture pipeline uses the Linux x86_64 build. An
-  x86 capture needs a scriptable window input path for `xash3d.exe`.
+  x86 capture needs the same two patches applied to the x86 tree and a way to
+  run the GUI engine headless.
 - Engine FFI design: needs the exact SDK struct layouts confirmed from the
   vendor headers (analysis task, not started).
 

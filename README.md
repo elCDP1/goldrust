@@ -19,10 +19,10 @@ branches and quality gates in [`WORKFLOW.md`](WORKFLOW.md); live progress in
 |------|-------------|--------|
 | H0 | Structure, governance and environment | **done** (tag `checkpoint/h0-estructura-inicial`) |
 | H1 | Playable C/C++ reference base | **done** on x86_64 and with MSVC x86 (`scripts/build-reference-x86.ps1`) |
-| H2 | Oracle baseline (traces) | **in progress**: format, capture hook, replay and comparator work; `stand_still` and `walk_forward` pass within 0.01 on `c1a0`, more scenarios pending |
+| H2 | Oracle baseline (traces) | **in progress**: scripted server-side capture works; 5 of 9 scenarios pass within 0.01 on `c1a0` (`stand_still`, `jump`, `land`, `strafe`, `crouch`), 4 fail on brush-model collision |
 | H3 | Difference catalogue | pending (first differences: sub-1e-6 lateral velocity drift while walking) |
 | H4 | `hl-formats` in Rust | **in progress** (BSP30, WAD3, PAK, SPR, WAV, MDL; DEM pending) |
-| H5 | `hl-math` + `hl-physics` in Rust | **implemented, parity partially verified**: full player step, ladders, duck, entity collision; two scenarios match the oracle, the rest are unverified |
+| H5 | `hl-math` + `hl-physics` in Rust | **implemented, parity partially verified**: full player step, ladders, duck; 5 of 9 oracle scenarios match within 0.01, the other 4 meet a brush-model entity the Rust collision world does not contain |
 | H6–H9 | Incremental migration to Rust | pending |
 | H10 | Bugs and optimisation | pending |
 | H11 | Multiplayer (optional) | pending |
