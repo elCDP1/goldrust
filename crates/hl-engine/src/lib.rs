@@ -19,12 +19,16 @@
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod clock;
+pub mod console;
 pub mod fs;
 pub mod map;
 
 use core::fmt;
 use std::path::PathBuf;
 
+pub use clock::FrameClock;
+pub use console::{CVAR_ARCHIVE, CVAR_READ_ONLY, CVAR_SERVER, Console, ConsoleError, Cvar};
 pub use fs::{FileOrigin, FsError, Install, Vfs};
 pub use map::{Map, MapError};
 
@@ -78,23 +82,42 @@ impl From<FsError> for EngineError {
     }
 }
 
-/// Started engine: an open installation and its search path.
+/// Started engine: an open installation, its search path and console.
 pub struct Engine {
     vfs: Vfs,
+    console: Console,
 }
 
 impl Engine {
     /// Validates the installation and opens every PAK archive.
     pub fn start(config: Config) -> Result<Self, EngineError> {
         let install = Install::with_game_dir(config.assets_root, &config.game_dir)?;
+        let mut console = Console::new();
+        console.register_cvar(Cvar::new(
+            "host_framerate",
+            "0.05",
+            CVAR_ARCHIVE,
+            "fixed server frame time in seconds",
+        ));
         Ok(Self {
             vfs: Vfs::open(install)?,
+            console,
         })
     }
 
     /// Search path.
     pub fn vfs(&self) -> &Vfs {
         &self.vfs
+    }
+
+    /// Console.
+    pub fn console(&self) -> &Console {
+        &self.console
+    }
+
+    /// Console, mutable.
+    pub fn console_mut(&mut self) -> &mut Console {
+        &mut self.console
     }
 
     /// Map names available in the installation, sorted.

@@ -16,8 +16,8 @@ rules read `CONTRIBUTING.md`.
 | H3. Catalogued differences | **in progress** | the four differences are attributed: missing door/edict identity (ADR-015) and the moving `doorbars` door near the c1a0 spawn; no tolerance was raised |
 | H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR, WAV, MDL, entity lump. DEM: `HLDEMO` and `IDEM` headers, directory and the Xash3D record stream; `HLDEMO` records are documented as unparsed (ADR-016) |
 | H5. `hl-math` + `hl-physics` | **verified against the oracle** | complete player step; collision world loads the map's solid brush entities (`CollisionWorld::from_map`); 2026-12-10 parity 9/9 |
-| H6. `hl-engine` | **in progress** | installation discovery, VFS (loose then PAK), BSP map load, entity list, collision world. No window, sound or frame host |
-| H7. `hl-game` | **in progress** | entity table, player spawn, one-tick movement loop on `c1a0`. No AI, weapons, doors, triggers or save/load |
+| H6. `hl-engine` | **in progress** | installation discovery, VFS (loose then PAK), BSP map load, entity list, collision world, frame clock, console variables and commands. No window, sound or renderer |
+| H7. `hl-game` | **in progress** | entity table, player spawn, one-tick movement loop on `c1a0`, sliding brush doors, `func_button`, triggers, `trigger_auto`, `multi_manager`, integrated `Session`. No AI, weapons, items or save/load |
 | H8. `hl-render` | pending | — |
 | H9. Single 100 % Rust binary | pending | — |
 | H10. Non-mechanic bugs and performance | pending | — |
@@ -27,7 +27,7 @@ rules read `CONTRIBUTING.md`.
 
 | Component | State | Notes |
 |---|---|---|
-| Rust workspace | builds (`cargo check --workspace`) | 9 crates; edition 2024; `hl-bin` is a stub that exits with code 1 |
+| Rust workspace | builds (`cargo check --workspace`) | 9 crates; edition 2024; `hl-bin` runs `info`, `map`, `trace` and `simulate` |
 | Formats (`hl-formats`) | BSP30, WAD3, PAK, SPR, WAV and MDL | H4: reads validated (no panic on truncated files), `Reader` with bounds checks, `tests/assets_smoke.rs`. MDL covers studio v10 (bones, sequences, textures with palette, body parts, triangle command streams, attachments) and `IDSQ` sequence groups. DEM pending |
 | Maths (`hl-math`) | base ported | H5: `Vec3`, operators, `angle_vectors`/`_transpose`, `angle_matrix`/`_imatrix` (transposes of each other, as in the original), `vector_transform`, `normalize_angles`, `interpolate_angles`, `angle_between_vectors`, `vector_angles`, `vector_matrix`, `anglemod`, `q_log2`. 14 tests |
 | Physics (`hl-physics`) | complete player step | H5: `MoveVars` (HL defaults), `check_velocity`, `clip_velocity`, friction, gravity variants, `prevent_mega_bunny_jumping`, `spline_fraction`, `calc_roll`, `drop_punch_angle`, `TraceWorld` and `PM_FlyMove`; `hull` (`PM_HullPointContents`, `PM_RecursiveHullCheck`, box hull); `walk` (`PM_WalkMove` with stair step); `bsp` (hull 0 from nodes, hulls 1–3 from clip nodes, `BspWorld`); `water` (`PM_InWater`, `PM_CheckWater`, `PM_WaterMove`); `collision` (`CollisionWorld`, `PhysEntity`, rotated brush hulls, ignore list, trace flags, `PM_TestPlayerPosition`); `ladder` (`PM_Ladder`, `PM_LadderMove`); `duck` (`PM_Duck`, `PM_UnDuck`, timer, spline, stuck fix); `position` (`PM_CatagorizePosition`); `player_move` (ordered `PM_PlayerMove`, water jump, jump). 83 tests, 8 of them on 125 real maps. `PM_CheckStuck`, studio hitboxes, `SOLID_CUSTOM`, step sounds and triggers stay outside the crate |

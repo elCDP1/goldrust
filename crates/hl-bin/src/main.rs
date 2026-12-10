@@ -21,7 +21,6 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 use hl_engine::{Config, Engine, Map};
-use hl_game::Game;
 use hl_math::Vec3;
 use hl_physics::TraceWorld;
 use hl_physics::bsp::{PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
@@ -154,8 +153,12 @@ fn command_trace(args: &[String]) -> Result<(), String> {
 }
 
 fn command_simulate(args: &[String]) -> Result<(), String> {
-    let map = load_map(args)?;
-    let mut game = Game::new(&map).map_err(|error| error.to_string())?;
+    let assets = flag(args, "--assets").ok_or("--assets DIR is required")?;
+    let game_dir = flag(args, "--game").unwrap_or("valve");
+    let name = flag(args, "--map").ok_or("--map NAME is required")?;
+    let mut session =
+        hl_game::Session::start(hl_engine::Config::with_game_dir(assets, game_dir), name)
+            .map_err(|error| error.to_string())?;
 
     let ticks: usize = number("--ticks", flag(args, "--ticks").or(Some("200")))?;
     let forward: f32 = number("--forward", flag(args, "--forward").or(Some("320")))?;
@@ -163,16 +166,17 @@ fn command_simulate(args: &[String]) -> Result<(), String> {
     let csv = args.iter().any(|arg| arg == "--csv");
     if let Some(yaw) = flag(args, "--yaw") {
         let yaw: f32 = number("--yaw", Some(yaw))?;
-        game.player_mut().state.angles = Vec3::new(0.0, yaw, 0.0);
+        session.game_mut().player_mut().state.angles = Vec3::new(0.0, yaw, 0.0);
     }
 
-    let start = game.player_origin();
+    let start = session.game().player_origin();
     if csv {
         println!("tick,ox,oy,oz,vx,vy,vz,onground,touched");
     }
 
     let msec = 50;
-    let reports = game.run(ticks, |game| {
+    let reports = session.run(ticks, |session| {
+        let game = session.game();
         let mut buttons = 0;
         if game.player().state.on_ground != -1 && (bhop || game.tick() == 10) {
             buttons |= IN_JUMP;
@@ -207,14 +211,14 @@ fn command_simulate(args: &[String]) -> Result<(), String> {
         return Err("no ticks ran".into());
     };
     let distance = (last.origin - start).length();
-    println!("map:            {}", game.map_name());
+    println!("map:            {}", session.map_name());
     println!("ticks:          {} of {msec} ms", reports.len());
     println!("start:          {start:?}");
     println!("end:            {:?}", last.origin);
     println!("distance:       {distance:.3}");
     println!("velocity:       {:?}", last.velocity);
     println!("onground:       {}", last.on_ground);
-    println!("entities:       {}", game.entities().len());
+    println!("entities:       {}", session.game().entities().len());
     println!("player hull:    {PLAYER_HULL_MINS:?} .. {PLAYER_HULL_MAXS:?}");
     Ok(())
 }

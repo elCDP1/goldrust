@@ -14,7 +14,9 @@
 pub mod entity;
 pub mod game;
 pub mod player;
+pub mod session;
 
 pub use entity::{Entity, EntityId, EntityTable, Solid, WORLD};
 pub use game::{Game, GameError, TickReport};
 pub use player::Player;
+pub use session::{Session, SessionError};
