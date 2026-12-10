@@ -14,7 +14,6 @@
 //! The tool is a thin driver: all movement comes from `hl-physics`, so a
 //! divergence in this output is a divergence in the physics, not in the tool.
 
-use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -209,22 +208,26 @@ fn command_run(args: &[String]) -> Result<(), String> {
 /// the world. Edict numbers and entity-lump indices depend on the game's spawn
 /// and removal order, so they cannot be compared; a model name can.
 fn touched_ids(state: &PlayerState, world: &CollisionWorld, map: &str) -> String {
-    let names: BTreeSet<String> = state
-        .touched
-        .iter()
-        .filter_map(|trace| {
-            if trace.ent < 0 {
-                return None;
-            }
-            let entity = world.entities.get(trace.ent as usize)?;
-            Some(match entity.model {
-                Some(0) => format!("maps/{map}.bsp"),
-                Some(number) => format!("*{number}"),
-                None => "?".to_string(),
-            })
-        })
-        .collect();
-    names.into_iter().collect::<Vec<_>>().join(";")
+    // Preserve the order in which PM_Move recorded the touches, as the oracle
+    // does, so the two traces agree on multi-touch ticks.
+    let mut names: Vec<String> = Vec::new();
+    for trace in &state.touched {
+        if trace.ent < 0 {
+            continue;
+        }
+        let Some(entity) = world.entities.get(trace.ent as usize) else {
+            continue;
+        };
+        let name = match entity.bsp_model.or(entity.model) {
+            Some(0) => format!("maps/{map}.bsp"),
+            Some(number) => format!("*{number}"),
+            None => "?".to_string(),
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(";")
 }
 
 fn checksum(state: &PlayerState) -> u32 {

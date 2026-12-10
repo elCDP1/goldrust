@@ -1,0 +1,8 @@
+# Bunny hop at the original single-player start for 2.5s.
+map c1a0
+msec 50
+ticks 50
+spawn 484 318 -204
+yaw 180
+input 0 49 forward 320
+bhop 49

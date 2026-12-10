@@ -57,6 +57,10 @@ pub const PM_CUSTOM_IGNORE: i32 = 0x0000_0010;
 pub struct PhysEntity {
     /// Index into [`CollisionWorld::models`] for a brush model.
     pub model: Option<usize>,
+    /// Original BSP submodel number (`*N`), used for touched-entity naming so
+    /// that Rust reports the same model name as the oracle. `None` for entities
+    /// without a brush model.
+    pub bsp_model: Option<usize>,
     /// `true` when the entity has a studio model.
     pub studiomodel: bool,
     pub origin: Vec3,
@@ -77,6 +81,7 @@ impl Default for PhysEntity {
     fn default() -> Self {
         Self {
             model: None,
+            bsp_model: None,
             studiomodel: false,
             origin: Vec3::ZERO,
             angles: Vec3::ZERO,
@@ -96,6 +101,7 @@ impl PhysEntity {
     pub fn world() -> Self {
         Self {
             model: Some(0),
+            bsp_model: Some(0),
             solid: SOLID_BSP,
             info: 0,
             ..Self::default()
@@ -217,6 +223,7 @@ impl CollisionWorld {
 
             let mut entity = PhysEntity::brush(model_index, origin, angles);
             entity.info = index as i32;
+            entity.bsp_model = Some(number);
             entity.solid = solid;
 
             if is_ladder(block.classname()) {
