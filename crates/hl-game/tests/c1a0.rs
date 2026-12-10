@@ -1,0 +1,61 @@
+//! Headless game-loop test on the real first map.
+//!
+//! Skips with a message when the user's assets are absent. A skip is not
+//! verification.
+
+use std::path::{Path, PathBuf};
+
+use hl_engine::{Config, Engine};
+use hl_game::Game;
+use hl_physics::state::MOVETYPE_WALK;
+
+fn assets_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var("HL_ASSETS_DIR") {
+        let path = PathBuf::from(dir);
+        if path.join("valve/maps").is_dir() {
+            return Some(path);
+        }
+    }
+    let fallback = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
+    fallback.join("valve/maps").is_dir().then_some(fallback)
+}
+
+#[test]
+fn the_player_spawns_and_walks_on_c1a0() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: game-loop test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a0").expect("c1a0");
+    let mut game = Game::new(&map).expect("game");
+
+    assert!(game.entities().len() > 100);
+    assert_eq!(game.player().state.movetype, MOVETYPE_WALK);
+    assert_eq!(game.player().health, 100.0);
+
+    let start = game.player_origin();
+    let forward = 320.0;
+    let reports = game.run(100, |game| game.player().command(50, forward, 0.0, 0.0, 0));
+
+    assert_eq!(reports.len(), 100);
+    // The player leaves the exact spawn point and stays inside the world.
+    let last = reports.last().unwrap();
+    assert!(
+        (last.origin - start).length() > 100.0,
+        "player did not move: {:?} -> {:?}",
+        start,
+        last.origin
+    );
+    // The spawn corridor has a moving door: by tick 100 the player can be in
+    // the air again. It must never sink below the floor, and it must have been
+    // on the ground during the run.
+    assert!(last.origin.z > start.z - 64.0, "the player sank");
+    assert!(
+        reports.iter().any(|report| report.on_ground != -1),
+        "the player never touched the ground"
+    );
+    assert_eq!(game.tick(), 100);
+    assert!((game.time() - 5.0).abs() < 1.0e-6);
+}

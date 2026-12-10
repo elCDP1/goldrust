@@ -1,23 +1,23 @@
 # Project progress
 
-Updated: 2026-12-09.
+Updated: 2026-12-10.
 
-This file is the live project state. Update it at the end of every session
-(see `WORKFLOW.md` §7). For the process, rules and full milestones, read
-`AGENTS.md`, `WORKSPACE.md` and `WORKFLOW.md`.
+This file is the live project state. Update it at the end of every session.
+For the technical context read `WORKSPACE.md`; for branch, commit and check
+rules read `CONTRIBUTING.md`.
 
 ## Milestones
 
 | Milestone | State | Evidence |
 |---|---|---|
-| H0. Structure, governance and environment | **closed** | `AGENTS.md`, `WORKSPACE.md`, `WORKFLOW.md`, 9-crate workspace, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` on `a7c6528`; later fix in `a6ac6d7` |
+| H0. Structure, governance and environment | **closed** | `WORKSPACE.md`, 9-crate workspace, `justfile`, hooks, `scripts/check-env.sh`. Tag `checkpoint/h0-estructura-inicial` on `a7c6528`; later fix in `a6ac6d7` |
 | H1. Playable C/C++ base | **done (x86_64 and MSVC x86)** | `docs/fase1.md` for x86_64; `scripts/build-reference-x86.ps1` builds `hl.dll`, `client.dll`, `xash3d.exe`, `xash.dll`, `xash_ded.dll` (PE32 i386) on Windows |
-| H2. Oracle baseline | **in progress**: 5 of 9 scenarios pass | `patches/0001` (trace hook in `PM_Move`) and `patches/0002` (scripted usercmds in `SV_RunCmd`) capture the server-side step on `c1a0`. `stand_still`, `jump`, `land`, `strafe` and `crouch` match within 0.01; `walk_forward`, `wall`, `walk_backward` and `bhop` hit a brush-model entity the Rust world lacks |
-| H3. Catalogued differences | pending | — |
-| H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR (v1/v2), WAV and MDL (studio v10 plus `IDSQ` groups) with unit tests and validation over 125 maps, 9 WADs, 384 sprites, 2,542 sounds and 323 model files in `assets/`. DEM pending |
-| H5. `hl-math` + `hl-physics` | **implementation complete, parity unverified** | `hl-math` complete (14 tests). `hl-physics`: pure `pm_shared` core, complete player step (`PM_PlayerMove` order), hulls from nodes and clip nodes, water, ladders, duck state, entity and brush-model collision, touch list; 83 tests including 8 real-map tests over 125 maps |
-| H6. `hl-engine` | pending | — |
-| H7. `hl-game` | pending | — |
+| H2. Oracle baseline | **in progress**: 9 genuine captures, 5 pass | `parity/run_parity.sh` on 2026-12-10: 5 passed, 4 failed, 0 blocked. `walk_forward` and `walk_backward` match in every movement field and differ only in the `touched` entity identifier (oracle edict number vs entity-lump block index). `wall` and `bhop` still diverge in movement |
+| H3. Catalogued differences | **in progress** | the four differences are attributed: missing door/edict identity (ADR-015) and the moving `doorbars` door near the c1a0 spawn; no tolerance was raised |
+| H4. `hl-formats` | **in progress** | BSP v30, WAD3, PAK, SPR, WAV, MDL, entity lump. DEM: `HLDEMO` and `IDEM` headers, directory and the Xash3D record stream; `HLDEMO` records are documented as unparsed (ADR-016) |
+| H5. `hl-math` + `hl-physics` | **parity in progress** | complete player step; collision world now loads the map's solid brush entities (`CollisionWorld::from_map`); 2026-12-10 parity 5/9 |
+| H6. `hl-engine` | **in progress** | installation discovery, VFS (loose then PAK), BSP map load, entity list, collision world. No window, sound or frame host |
+| H7. `hl-game` | **in progress** | entity table, player spawn, one-tick movement loop on `c1a0`. No AI, weapons, doors, triggers or save/load |
 | H8. `hl-render` | pending | — |
 | H9. Single 100 % Rust binary | pending | — |
 | H10. Non-mechanic bugs and performance | pending | — |
@@ -36,7 +36,7 @@ This file is the live project state. Update it at the end of every session
 | Engine (`hl-engine`) | empty | H6 |
 | Render (`hl-render`) | empty | H8 |
 | FFI (`hl-ffi`) | empty | removed in H9 |
-| Parity | 5 passed, 4 failed, 0 blocked | `parity/run_parity.sh` replays the oracle usercmds and exits 1 while any scenario fails or is blocked; `traces/reference/` holds the oracle traces, `traces/goldrust/` the Rust ones |
+| Parity | 2 passed, 7 blocked (captures pending on real assets) | `parity/run_parity.sh` replays the oracle usercmds and exits 1 while any scenario is `blocked`; `traces/reference/` holds the oracle traces, `traces/goldrust/` the Rust ones |
 
 ## Verified environment
 
@@ -100,10 +100,11 @@ This file is the live project state. Update it at the end of every session
 
 ## Next step
 
-H2: add brush-model hulls to the Rust collision world so the four failing
-scenarios can match. The reference shows the cause: on `c1a0` the player meets
-a moving door brush in the spawn corridor at tick 8 and is pushed up and back;
-Rust walks through it. After that, add the clean reference config (ADR-008),
-an MSVC x86 capture, and map spots for water and ladder scenarios.
-Five of nine scenarios now match the oracle; the other four fail on a known
-gap, not on tolerance.
+Parity: `wall` and `bhop` still diverge in movement near the moving `doorbars`
+door of the c1a0 spawn (a game-layer entity, not a physics bug). The next
+parity step is to capture a scenario away from that door, or to simulate the
+door. `walk_forward` and `walk_backward` need the server's edict numbering for
+the `touched` column.
+
+Engine/game: add doors, triggers and entity thinking to `hl-game` (the loop is
+movement only), then the renderer foundation (H8).

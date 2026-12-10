@@ -131,6 +131,33 @@ impl PhysEntity {
     }
 }
 
+/// `true` for the ladder classes that `PM_Ladder` scans.
+fn is_ladder(classname: &str) -> bool {
+    matches!(
+        classname,
+        "func_ladder" | "func_ladder_useonly" | "func_ladder_dismount"
+    )
+}
+
+/// `SOLID_*` value the game library gives a brush class at spawn time.
+///
+/// Only classes whose collision is a fixed brush are listed. Triggers, point
+/// entities and `func_illusionary` do not block and return `None`.
+fn brush_solid(classname: &str) -> Option<i32> {
+    if is_ladder(classname) {
+        return Some(SOLID_NOT);
+    }
+    match classname {
+        "func_wall" | "func_wall_toggle" | "func_breakable" | "func_door"
+        | "func_door_rotating" | "func_button" | "func_rot_button" | "func_train" | "func_plat"
+        | "func_platrot" | "func_pushable" | "func_rotating" | "func_conveyor"
+        | "func_tracktrain" | "func_tank" | "func_tanklaser" | "func_tankrocket"
+        | "func_tankmortar" | "func_healthcharger" | "func_recharge" | "momentary_door"
+        | "func_water" => Some(SOLID_BSP),
+        _ => None,
+    }
+}
+
 /// World model plus entity list, with the player hull selection.
 #[derive(Clone, Debug)]
 pub struct CollisionWorld {
@@ -158,6 +185,53 @@ impl CollisionWorld {
             player_maxs: PLAYER_HULL_MAXS,
             move_entities: Vec::new(),
         })
+    }
+
+    /// Builds the world model and every solid brush entity of a real map.
+    ///
+    /// The entity list is the BSP entity lump, in file order. Index 0 is
+    /// `worldspawn`; each later `model "*N"` block whose class spawns as a
+    /// solid brush becomes a [`PhysEntity`] with `info` set to its block
+    /// index. Point entities, triggers and the moving-entity state are not
+    /// spawned here: that belongs to the game layer.
+    ///
+    /// Block indices are not edict numbers. The game library removes entities
+    /// at spawn time, so the original `physent_t.info` differs; use
+    /// [`CollisionWorld::entities`] order for local traces and do not compare
+    /// `info` with an oracle capture until the game layer exists.
+    pub fn from_map(bsp: &Bsp) -> Result<Self> {
+        let mut world = Self::from_bsp(bsp)?;
+        let blocks = bsp.parse_entities()?;
+
+        for (index, block) in blocks.iter().enumerate().skip(1) {
+            let Some(number) = block.model_index() else {
+                continue;
+            };
+            let Some(solid) = brush_solid(block.classname()) else {
+                continue;
+            };
+            let model = BspModel::from_bsp_model(bsp, number)?;
+            let model_index = world.add_model(model);
+            let origin = block.origin().unwrap_or(Vec3::ZERO);
+            let angles = block.angles().unwrap_or(Vec3::ZERO);
+
+            let mut entity = PhysEntity::brush(model_index, origin, angles);
+            entity.info = index as i32;
+            entity.solid = solid;
+
+            if is_ladder(block.classname()) {
+                entity.skin = crate::hull::CONTENTS_LADDER;
+            } else if block.classname() == "func_water" {
+                entity.skin = CONTENTS_WATER;
+            }
+
+            let entity_index = world.add_entity(entity);
+            if is_ladder(block.classname()) {
+                world.move_entities.push(entity_index);
+            }
+        }
+
+        Ok(world)
     }
 
     /// An empty world for synthetic tests: no models.

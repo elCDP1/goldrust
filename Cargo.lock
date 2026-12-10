@@ -5,10 +5,22 @@ version = 4
 [[package]]
 name = "hl-bin"
 version = "0.0.0"
+dependencies = [
+ "hl-engine",
+ "hl-formats",
+ "hl-game",
+ "hl-math",
+ "hl-physics",
+]
 
 [[package]]
 name = "hl-engine"
 version = "0.0.0"
+dependencies = [
+ "hl-formats",
+ "hl-math",
+ "hl-physics",
+]
 
 [[package]]
 name = "hl-ffi"
@@ -24,6 +36,12 @@ dependencies = [
 [[package]]
 name = "hl-game"
 version = "0.0.0"
+dependencies = [
+ "hl-engine",
+ "hl-formats",
+ "hl-math",
+ "hl-physics",
+]
 
 [[package]]
 name = "hl-math"

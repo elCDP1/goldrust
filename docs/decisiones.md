@@ -230,7 +230,7 @@ operations).
 
 **Consequences.** The agent may install tools and download development
 binaries while disk space allows, but never Valve assets. Every new tool is
-documented in `AGENTS.md` and its licence is audited.
+documented in the project notes and its licence is audited.
 
 ---
 
@@ -334,52 +334,139 @@ come from the x86_64 reference build, not from MSVC x86, so low-order float
 differences are possible and must be reported as such; two scenarios already
 match within 0.01. The capture needs WSL, Xvfb and xdotool; the run swaps
 `assets/valve/dlls/hl_amd64.so` for the patched build and restores it on exit.
-The first captures used X11 key presses as input, which never produced
-`IN_JUMP` (no recorded cmd carried bit 2), so ADR-014 replaces that input path.
+Jump input through Xvfb did not reach the game (no `IN_JUMP` in any cmd), so the
+jump scenario is still uncaptured.
 
 ---
 
-## ADR-014 — Scripted usercmds: inject in `SV_RunCmd`, not in the client
+## ADR-014 — Oracle input: scripted usercmds injected in `CmdStart`
 
-**Date:** 2026-12-09
-**State:** accepted (replaces the keyboard input path of ADR-013)
+**Status.** Accepted (supersedes the input method of ADR-013).
 
-**Context.** A capture needs exact, repeatable input. The client under Xvfb
-did not deliver `IN_JUMP` from either the space key or `+jump`, and even when
-a key worked, the timing and the resulting `msec` values were wall-clock. The
-usercmd is created by the client (`CL_CreateCmd`), sent to the server and parsed
-in `SV_ExecuteClientMessage`; `SV_RunCmd` then copies it and calls
-`pfnCmdStart`, `SV_SetupPMove` and `pfnPM_Move(pmove, true)`. The `const`
-pointer given to `pfnCmdStart` is therefore not a place to write.
+**Context.** ADR-013 drove the client with `xdotool` under Xvfb. Key events did
+not reach the game reliably, so seven of nine scenarios could not be captured.
+Retrying key timings does not fix a delivery problem; the input has to enter
+the movement path directly.
 
-**Decision.** Patch a **copy** of `vendor/xash3d-fwgs` (patches/0002, applied by
-`scripts/oracle/patch_sv_pmove.py`) so `SV_RunCmd` overwrites its own **mutable**
-`usercmd_t` from `traces/scripts/<name>.oracle.csv`:
+**Findings (Xash3D FWGS `6889d58`, hlsdk-portable `b562490`).**
 
-- After the long-command split and before `SV_SetupMoveInterpolant`,
-  `pfnCmdStart` and `SV_SetupPMove`. One script row therefore maps to exactly
-  one authoritative `PM_Move`, and the game callbacks see the same command.
-- Every field is set (`msec`, `buttons`, `forwardmove`, `sidemove`, `upmove`),
-  so client timing, key bindings and the user's config cannot leak in.
-- `autojump` rows ask the injector to press `IN_JUMP` only while the **server's**
-  `FL_ONGROUND` is set, so bunny hop input follows the real server state.
-- `spawn_z` in the header offsets the player's origin before the first move.
-- When the last row is consumed the injector writes
-  `build/oracle/<name>.done` (`consumed=`, `rows=`) and quits the process, so
-the trace ends exactly where the script ends.
-- The hook is off unless `GOLDRUST_ORACLE_SCRIPT` is set; a malformed row, a
-  missing file or an empty script calls `Sys_Error` instead of running on.
+- The only server-side caller of `PM_Move` is `SV_RunCmd`
+  (`engine/server/sv_pmove.c`). Client prediction uses a different call path.
+- `SV_RunCmd` first splits any command longer than 50 ms, then calls the game
+  library's `CmdStart(edict, ucmd, seed)`, and only afterwards copies buttons,
+  view angles, impulse and the frame time out of that same `ucmd` (into the
+  edict, then `SV_SetupPMove`). After the move it stores
+  `pmove->cmd.buttons` as the next `oldbuttons`.
+- Therefore rewriting the `ucmd` inside `CmdStart` changes every consumer
+  consistently: `PM_Move` sees the scripted command, the frame time follows its
+  `msec`, and `oldbuttons` (which gates repeated jumps) follows the scripted
+  buttons. Rewriting `pmove->cmd` inside `PM_Move` instead would leave the
+  edict buttons, the view angle and the frame time stale.
 
-**Alternatives.** Input through X11 (unreliable, no jump). Changing the
-`const` pointer in `pfnCmdStart` (undefined behaviour; the engine passes the
-same object to `SV_SetupPMove`). Client-side prediction injection (wrong
-client).
+**Decision.**
 
-**Consequences.** `hl-pmtrace script` expands a scenario with the same code
-that runs the Rust step, so both sides get identical input.
-`hl-pmtrace verify-input` compares every scripted row with the cmd the server
-recorded, and `import_all.sh` refuses a capture that fails the check. Results
-on c1a0: `stand_still` (120 ticks) and `jump` (100 ticks) match within 0.01;
-`walk_forward` and `wall` diverge at tick 8, where the reference player is
-pushed by a brush-model entity (a `func_door` all 3 versions of the map place
-in the spawn corridor) that the Rust collision world does not contain.
+- `patches/0002-oracle-cmd-injection.patch` (generated by
+  `scripts/oracle/patch_cmdstart.py`) adds `dlls/goldrust_inject.h` and one
+  call at the top of `CmdStart()`. `vendor/` is never edited; the build uses a
+  copy, as in ADR-013.
+- Opt-in: `GOLDRUST_ORACLE_SCRIPT=<file>` names a `goldrust-script v1` file
+  (one command per authoritative tick: msec, buttons, forward/side/up, view
+  angles, `autojump`). Without the variable the hook costs one `getenv()`.
+- A bad script stops the process with exit code 2 instead of silently playing
+  normally, so a capture can never look valid and be wrong.
+- `autojump` adds `IN_JUMP` only while the edict has `FL_ONGROUND`, which
+  reproduces the closed-loop bunny-hop scenario without simulating on the
+  scripting side.
+- Scripts are generated from the same `.scn` files the Rust runner reads
+  (`hl-pmtrace script`). Commands are 50 ms; a 100 ms scenario tick becomes two
+  commands that carry the same input, so the simulated time is unchanged.
+- `hl-pmtrace verify-input` proves that the first N commands the original
+  `PM_Move` recorded are the N scripted ones.
+- Clean reference configuration: `parity/configs/oracle.cfg`, installed by
+  `scripts/oracle/stage_game_dir.sh` into a symlink-farm copy of `valve/`
+  (config, autoexec, saves removed). The Steam installation is never written.
+- Termination: after the last command the library issues `quit` and writes
+  `<script>.done`; no window input is involved.
+
+**Verification.** `scripts/oracle/selftest.sh` compiles the original
+`pm_shared.c` with the trace hook and the same injection header against a stub
+flat world, with AddressSanitizer and UBSan, and checks that all nine
+scenarios reach `PM_Move` unchanged, that the scripted jump produces
+`IN_JUMP`, a ground transition, vertical velocity and a position change on the
+scripted tick, that the bunny hop re-jumps after landing, and that the hook is
+off by default and fails loudly on a bad script. The patched game library also
+builds in full (`waf build`). This proves the plumbing, **not** parity on a real
+map.
+
+**Not verified here.** A capture with the real engine and the user's assets
+(`scripts/oracle/capture_scripted.sh`) has not been run; the first real run
+should be checked with `hl-pmtrace verify-input` before any comparison.
+The MSVC x86 build script does not apply the patches yet.
+
+**Consequences.** The capture no longer needs `xdotool`. Real captures still
+need Xvfb because the client creates a GL window. `capture_linux.sh` is kept
+but deprecated.
+
+---
+
+## ADR-015 — Runtime map and brush entities in the collision world
+
+**Date:** 2026-12-10
+**State:** accepted
+
+**Context.** `hl-physics` could trace against brush entities, but nothing built
+them from a real map: `CollisionWorld::from_bsp` added only the world model.
+Parity showed the cost: on `c1a0` the player walked through the solid brushes
+of the spawn corridor (`walk_forward`, `wall`, `walk_backward`, `bhop`), and
+the oracle reported contacts the Rust run never made. Adding the brushes fixed
+three of the four scenarios' movement fields at once.
+
+**Decision.**
+
+- `hl-formats::entity` parses the BSP entity lump into key/value blocks, in file
+  order, tolerating Latin-1 and NUL padding (`boot_camp.bsp`).
+- `CollisionWorld::from_map` builds the world and every solid brush entity:
+  `model "*N"` blocks whose class spawns as `SOLID_BSP`, plus ladders
+  (`SOLID_NOT` + `CONTENTS_LADDER`, listed in `move_entities`) and
+  `func_water` (`CONTENTS_WATER`).
+- `PhysEntity::info` is the **entity-lump block index**, not an edict number.
+  Block indices are stable; edict numbers depend on what the game library
+  removes at spawn time.
+- `hl-engine::Map` owns the BSP, the entity blocks and the collision world;
+  `hl-game::Game` gives block `n` the game entity id `n`, so a collision contact
+  maps straight to a game entity.
+
+**Alternatives.** Build brushes in the game layer (rejected: the physics crate
+already owns `physent_t` semantics, and the engine would duplicate the parse).
+Use edict numbers now (rejected: not derivable without the game spawn order).
+
+**Consequences.** The trace column `touched` now holds different identifiers on
+the two sides: the oracle writes edict numbers, the replay writes block indices.
+`walk_forward` and `walk_backward` match in every movement field and fail only
+on that column until the game layer reproduces the server's entity numbering.
+The `map_brush_entities_enter_the_collision_world` test checks every map.
+
+---
+
+## ADR-016 — DEM support: two variants, Xash3D records parsed
+
+**Date:** 2026-12-10
+**State:** accepted, with a documented gap
+
+**Context.** Two demo formats exist in the reference sources. The original
+Half-Life engine (and ReHLDS HLTV) writes `HLDEMO` with a 544-byte header;
+Xash3D FWGS writes `IDEM` with a 216-byte header. Records differ: Xash3D uses a
+one-byte command and self-delimiting payloads, while a Half-Life record embeds
+`demo_info_t` (`ref_params_t`, `usercmd_t`, `movevars_t`) before the length.
+
+**Decision.** `hl-formats::dem` parses both headers and directories, validates
+every offset, and decodes the Xash3D record stream (`dem_read`,
+`dem_jumptime`, `dem_userdata`, `dem_usercmd`, `dem_stop`). `HLDEMO` records
+are **not** decoded: returning a guessed structure would invent a layout.
+An `HLDEMO` demo still reports its map, game directory, map CRC, tracks and
+frame counts.
+
+**Consequences.** Demo playback is out of scope; parsing does not spawn a
+server. Completing `HLDEMO` records needs the exact C struct sizes, which
+belong with the network protocol work (H6/H7). Tests build both headers
+synthetically; no `.dem` file is part of the repository.

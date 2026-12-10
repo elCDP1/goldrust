@@ -295,6 +295,14 @@ impl Bsp {
         String::from_utf8_lossy(self.entities_bytes())
     }
 
+    /// Entity lump parsed into key/value blocks, in file order.
+    ///
+    /// The first block is normally `worldspawn`. Block indices are **not**
+    /// edict numbers: the game library removes entities at spawn time.
+    pub fn parse_entities(&self) -> Result<Vec<crate::entity::Entity>> {
+        crate::entity::parse(self.entities_bytes())
+    }
+
     /// Raw lightmaps (header already removed).
     #[inline]
     pub fn lighting(&self) -> &[u8] {

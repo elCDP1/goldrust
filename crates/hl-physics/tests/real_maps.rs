@@ -245,6 +245,50 @@ fn water_leaves_report_water_through_the_point_hull() {
 }
 
 #[test]
+fn map_brush_entities_enter_the_collision_world() {
+    let paths = maps();
+    if paths.is_empty() {
+        eprintln!("assets not found: real-map entity test skipped");
+        return;
+    }
+
+    let mut checked = 0usize;
+    let mut with_brushes = 0usize;
+    let mut brush_total = 0usize;
+
+    for path in &paths {
+        let data = std::fs::read(path).unwrap();
+        let bsp = Bsp::parse(data).unwrap();
+        let world = CollisionWorld::from_map(&bsp)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        checked += 1;
+
+        let brush_count = world.entities.len().saturating_sub(1);
+        brush_total += brush_count;
+        if brush_count > 0 {
+            with_brushes += 1;
+        }
+
+        // Every added entity has a model and a block index, and the world is 0.
+        assert_eq!(world.entities[0].info, 0);
+        for (index, entity) in world.entities.iter().enumerate().skip(1) {
+            assert!(entity.model.is_some(), "{}: entity {index}", path.display());
+            assert!(entity.info > 0, "{}: entity {index}", path.display());
+            assert!(
+                (entity.model.unwrap()) < world.models.len(),
+                "{}: entity {index} model",
+                path.display()
+            );
+        }
+    }
+
+    assert!(checked > 0, "no maps");
+    assert!(with_brushes > 0, "no map has a solid brush entity");
+    assert!(brush_total > 100, "suspiciously few brush entities");
+    eprintln!("brush entities: {brush_total} in {with_brushes}/{checked} maps");
+}
+
+#[test]
 fn ladder_brushes_from_real_entities_contain_the_player() {
     let maps = maps();
     if maps.is_empty() {

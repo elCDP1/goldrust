@@ -15,7 +15,8 @@
 //! | SPR | versions 1 and 2, single frames and groups |
 //! | WAV | RIFF, `fmt `, `data` and `cue ` loops |
 //! | MDL | studio version 10: bones, sequences, textures, meshes |
-//! | DEM | pending |
+//! | DEM | HLDEMO and IDEM headers, directory, Xash3D record stream |
+//! | Entity lump | key/value blocks in file order |
 //!
 //! Validation against the user's assets is in `tests/assets_smoke.rs`; it is
 //! skipped when `assets/` is absent (nothing is downloaded).
@@ -23,6 +24,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod bsp;
+pub mod dem;
+pub mod entity;
 pub mod error;
 pub mod mdl;
 pub mod pak;

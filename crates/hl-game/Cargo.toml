@@ -1,6 +1,6 @@
 [package]
 name = "hl-game"
-description = "Game logic: entities, weapons, NPCs, triggers, save and load."
+description = "Server game logic: entities, players, thinking and the frame loop."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,3 +9,7 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+hl-engine = { path = "../hl-engine" }
+hl-formats = { path = "../hl-formats" }
+hl-math = { path = "../hl-math" }
+hl-physics = { path = "../hl-physics" }
