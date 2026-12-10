@@ -6,8 +6,9 @@
 #
 # Output: /tmp/gr-oracle-hlsdk/build/dlls/hl_amd64.so
 # The vendor tree is never modified. The patch is
-# patches/0001-oracle-pmove-trace.patch, applied by
-# scripts/oracle/patch_pm_shared.py.
+# patches/0001-oracle-pmove-trace.patch (trace hook) and
+# patches/0002-oracle-cmd-injection.patch (scripted input), applied by
+# scripts/oracle/patch_pm_shared.py and scripts/oracle/patch_cmdstart.py.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -22,6 +23,7 @@ mkdir -p "$TREE"
 )
 
 python3 "$ROOT/scripts/oracle/patch_pm_shared.py" "$TREE/pm_shared/pm_shared.c"
+python3 "$ROOT/scripts/oracle/patch_cmdstart.py" "$TREE"
 
 (
     cd "$TREE"

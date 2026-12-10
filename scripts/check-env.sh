@@ -95,7 +95,7 @@ echo
 
 echo "Summary: $ok OK, $fail required missing, $warn recommended missing"
 if [ "$fail" -ne 0 ]; then
-    echo "See AGENTS.md for what to install."
+    echo "See docs/fase1.md for what to install."
     exit 1
 fi
 if [ "$warn" -ne 0 ]; then

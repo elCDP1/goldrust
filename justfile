@@ -49,7 +49,7 @@ fmt-check:
 lint:
     cargo clippy --workspace --all-targets -- -D warnings
 
-# Tests. Requires cargo-nextest (see AGENTS.md).
+# Tests. Requires cargo-nextest (`cargo install cargo-nextest`).
 test:
     cargo nextest run --workspace --no-tests=pass
 
@@ -61,6 +61,10 @@ deny:
 # Parity suite against the reference traces.
 parity:
     bash parity/run_parity.sh
+
+# Check the oracle input injection without game data (needs gcc, python3).
+oracle-selftest:
+    bash scripts/oracle/selftest.sh
 
 # Benchmarks.
 bench:

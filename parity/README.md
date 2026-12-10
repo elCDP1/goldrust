@@ -7,7 +7,8 @@ Rust build, then compares them tick by tick.
 - `run_parity.sh`: runs `parity/escenarios/*.scn` with the Rust build and
   diffs each result against `traces/reference/<scenario>.csv`.
 - `escenarios/`: deterministic input scenarios (text, one line per key).
-- `configs/`: clean, deterministic configuration (ADR-008).
+- `configs/oracle.cfg`: clean, deterministic configuration for oracle captures
+  (ADR-008).
 
 Format: [`traces/FORMAT.md`](../traces/FORMAT.md), v1. Tolerance: 0.01 unit
 (`PARITY_TOL` overrides it).
@@ -44,45 +45,65 @@ zero velocity, no config files.
 ## Capturing a scenario on the oracle
 
 The reference trace comes from the original movement code, not from the Rust
-build. `patches/0001-oracle-pmove-trace.patch` adds a runtime-opt-in hook at
-the end of `PM_Move` in `pm_shared.c`; the build is a **copy** of
-hlsdk-portable, never `vendor/` itself.
+build. Two opt-in patches (see `patches/`) are applied to a **copy** of
+hlsdk-portable, never to `vendor/` itself:
+
+- `0001` records the server-side `PM_Move` (the usercmd it consumed and the
+  state it produced);
+- `0002` feeds it scripted usercmds, one per authoritative tick, so no
+  keyboard or mouse has to be simulated.
 
 ```bash
-# on Windows (Git Bash); the capture runs inside WSL
-bash scripts/oracle/capture_all.sh stand_still walk_forward jump
-bash scripts/oracle/import_all.sh          # verify, then raw -> traces/reference/
+# Linux or WSL, with the user's assets and the reference engine built
+bash scripts/oracle/build_linux.sh                 # patched hl_amd64.so
+bash scripts/oracle/capture_all.sh stand_still jump bhop
+bash scripts/oracle/import_all.sh                  # raw -> traces/reference/*.csv
 ```
 
-What the pipeline does:
+What a capture does:
 
-1. `hl-pmtrace script` expands the scenario into
-   `traces/scripts/<name>.oracle.csv` with the same code that runs the Rust
-   step (see `traces/FORMAT.md`, `goldrust-script v1`);
-2. copies `vendor/hlsdk-portable` to `/tmp/gr-oracle-hlsdk` and applies the
-   trace hook (`scripts/oracle/patch_pm_shared.py`);
-3. copies `vendor/xash3d-fwgs` to `/tmp/gr-oracle-engine-tree`, applies the
-   usercmd injector (`scripts/oracle/patch_sv_pmove.py`) and installs the
-   engine into `build/oracle/xash3d-inject`;
-4. builds `hl_amd64.so` and swaps it into `assets/valve/dlls/` for the run,
-   restoring the previous library on exit;
-5. starts the engine under Xvfb on `c1a0` with `+host_framerate 0.05`, so the
-   server ticks at 50 ms; `SV_RunCmd` takes one script row per authoritative
-   move, and the run ends by itself after the last row;
-6. the hook writes `traces/raw/<name>.oracle.csv`: the start state, the
-   movevars, and per tick the **server's** usercmd and the post-move state;
-7. `hl-pmtrace verify-input` proves every row was consumed once, then
-   `hl-pmtrace import` writes `traces/reference/<name>.csv` (v1), and
-   `hl-pmtrace replay` feeds the same usercmds to the Rust step.
+1. expands `parity/escenarios/<name>.scn` into a command script with
+   `hl-pmtrace script` (50 ms commands; a 100 ms scenario tick becomes two);
+2. stages an isolated game directory (`scripts/oracle/stage_game_dir.sh`): a
+   symlink copy of `valve/` with the clean `parity/configs/oracle.cfg`, no
+   autoexec or saves, and the patched library. The original installation is not
+   written;
+3. starts the engine under Xvfb with `+host_framerate 0.05` and
+   `GOLDRUST_ORACLE_SCRIPT` / `GOLDRUST_ORACLE_PATH` set;
+4. the patched library rewrites each server-side usercmd in `CmdStart()`, the
+   trace hook records the command `PM_Move` consumed and the resulting state,
+   and after the last command the library asks the engine to quit;
+5. `hl-pmtrace verify-input` checks that the recorded commands are exactly the
+   scripted ones. A capture that fails this check is discarded;
+6. `hl-pmtrace import` writes `traces/reference/<name>.csv` (v1), and
+   `hl-pmtrace replay` feeds the same commands to the Rust step.
 
-Both hooks are off unless their environment variable is set
-(`GOLDRUST_ORACLE_PATH`, `GOLDRUST_ORACLE_SCRIPT`), so the same builds play
-normally. Client prediction rows are ignored (`pmove->server` filter), so the
-trace is server-authoritative and is not recorded twice.
+Both hooks are inert unless their environment variable is set, so the same
+library plays normally. Client prediction never goes through `CmdStart` and is
+filtered out of the trace (`server` flag), so the trace is server-authoritative.
 
-The input is the script, not a key press: no window focus, key binding or
-frame timing can change it. `host_framerate 0.05` gives 50 ms ticks (the server
-chops commands longer than 50 ms), and the injector writes `msec` itself.
+### Checking the pipeline without game data
+
+```bash
+bash scripts/oracle/selftest.sh
+```
+
+Builds the original `pm_shared.c` with both hooks against a stub flat world
+(AddressSanitizer and UBSan enabled) and checks that all scenarios reach
+`PM_Move` unchanged, that a scripted jump produces a jump button, a ground
+transition and vertical velocity on the right tick, that the bunny hop re-jumps
+after each landing, and that the injection is off by default and fails loudly
+on a bad script. This validates the plumbing; it says nothing about parity on a
+real map.
+
+### Command scripts
+
+`hl-pmtrace script --scenario FILE --out FILE [--msec 50]` writes a
+`goldrust-script v1` file: metadata (`map`, `origin` or `origin_dz`) and one row
+per command (`tick,msec,buttons,forward,side,up,pitch,yaw,roll,autojump`).
+`autojump=1` adds `IN_JUMP` while the player is on the ground, which is how the
+closed-loop `bhop` scenario is expressed. The server splits commands longer than
+50 ms, so scripts reject larger values.
 
 ## Scenarios
 
@@ -101,12 +122,6 @@ chops commands longer than 50 ms), and the injector writes `msec` itself.
 When `traces/raw/<scenario>.oracle.csv` exists, the harness replays that
 oracle's usercmds instead of the scenario file, so both traces see the same
 commands. The scenario file is used only for scenarios without a capture yet.
-
-## Known divergence on c1a0
-
-`walk_forward`, `wall`, `walk_backward` and `bhop` diverge on the first brush
-entity the player meets (tick 8 for the forward runs, tick 26 backwards). The
-reference pushes the player (a moving `func_door` brush in the spawn corridor);
-the Rust collision world contains only the world model, so the player walks
-through. That is a real gap, not a tolerance problem: brush-model collision and
-moving entities are not modelled yet.
+Phase semantics: a later `input` line replaces an earlier one as a whole for the
+ticks it covers (it does not merge), so in `walk_forward` the forward request is
+dropped during the jump phase.

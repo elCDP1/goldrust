@@ -12,7 +12,7 @@ use crate::TraceResult;
 use crate::TraceWorld;
 use crate::bsp::{PLAYER_HULL_MAXS, PLAYER_HULL_MINS};
 
-pub use crate::MOVETYPE_WALK;
+pub use crate::{MOVETYPE_PUSH, MOVETYPE_WALK};
 
 /// `IN_JUMP`: jump button.
 pub const IN_JUMP: i32 = 1 << 1;

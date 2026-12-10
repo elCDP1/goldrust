@@ -3,6 +3,8 @@
 //! ```text
 //! hl-pmtrace run     --assets DIR --scenario FILE --out FILE [--source goldrust]
 //! hl-pmtrace compare --reference FILE --actual FILE [--tol 0.01]
+//! hl-pmtrace script  --scenario FILE --out FILE [--msec 50]
+//! hl-pmtrace verify-input --script FILE --oracle FILE
 //! ```
 //!
 //! `run` plays a scenario from `parity/escenarios/` on a real map with the
@@ -20,104 +22,9 @@ use std::process::ExitCode;
 use hl_formats::bsp::Bsp;
 use hl_math::Vec3;
 use hl_physics::collision::CollisionWorld;
-use hl_physics::state::{IN_DUCK, IN_JUMP, IN_USE, MOVETYPE_WALK, PlayerState};
+use hl_physics::scenario::{Actions, parse_scenario};
+use hl_physics::state::{IN_JUMP, MOVETYPE_WALK, PlayerState};
 use hl_physics::{MoveParams, MoveVars, Usercmd, player_move};
-
-/// Bits of the input actions a scenario can name.
-///
-/// Each control records whether the phase names it, so a later phase can
-/// override one control (for example `jump`) and leave the others (for
-/// example `forward`) running. See `Scenario::commands`.
-#[derive(Clone, Copy, Debug, Default)]
-struct Actions {
-    buttons: i32,
-    buttons_set: bool,
-    forward: f32,
-    forward_set: bool,
-    side: f32,
-    side_set: bool,
-}
-
-impl Actions {
-    fn nothing() -> Self {
-        Self::default()
-    }
-}
-
-/// One command of the scripted input, independent of who executes it.
-#[derive(Clone, Copy, Debug)]
-struct TickCommand {
-    msec: i32,
-    buttons: i32,
-    forward: f32,
-    side: f32,
-    up: f32,
-    /// Press jump on every tick where the player is on the ground.
-    autojump: bool,
-}
-
-/// One `input` line of a scenario.
-#[derive(Clone, Copy, Debug)]
-struct InputPhase {
-    first: usize,
-    last: usize,
-    actions: Actions,
-}
-
-/// A parsed scenario.
-#[derive(Debug)]
-struct Scenario {
-    name: String,
-    map: String,
-    msec: i32,
-    ticks: usize,
-    spawn: Option<Vec3>,
-    spawn_z: f32,
-    phases: Vec<InputPhase>,
-    /// When set, press jump on every tick where the player is on the ground.
-    bhop_until: Option<usize>,
-}
-
-impl Scenario {
-    /// Expand the scenario into one command per tick.
-    ///
-    /// Phases layer in file order. A later phase replaces only the controls
-    /// it names: `input 20 39 jump` while `input 0 59 forward 320` runs keeps
-    /// the forward movement and adds jump. A phase that names no control
-    /// (`nothing`) clears the controls it names, which is none, so it only
-    /// stops earlier phases that have already ended.
-    fn commands(&self) -> Vec<TickCommand> {
-        let mut out = Vec::with_capacity(self.ticks);
-        for tick in 0..self.ticks {
-            let mut buttons = 0;
-            let mut forward = 0.0;
-            let mut side = 0.0;
-            for phase in &self.phases {
-                if tick < phase.first || tick > phase.last {
-                    continue;
-                }
-                if phase.actions.buttons_set {
-                    buttons = phase.actions.buttons;
-                }
-                if phase.actions.forward_set {
-                    forward = phase.actions.forward;
-                }
-                if phase.actions.side_set {
-                    side = phase.actions.side;
-                }
-            }
-            out.push(TickCommand {
-                msec: self.msec,
-                buttons,
-                forward,
-                side,
-                up: 0.0,
-                autojump: self.bhop_until.is_some_and(|until| tick <= until),
-            });
-        }
-        out
-    }
-}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -128,11 +35,11 @@ fn main() -> ExitCode {
 
     let result = match command.as_str() {
         "run" => command_run(&args[1..]),
-        "script" => command_script(&args[1..]),
         "import" => command_import(&args[1..]),
         "replay" => command_replay(&args[1..]),
-        "compare" => command_compare(&args[1..]),
+        "script" => command_script(&args[1..]),
         "verify-input" => command_verify_input(&args[1..]),
+        "compare" => command_compare(&args[1..]),
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             Ok(())
@@ -152,65 +59,11 @@ fn main() -> ExitCode {
 const USAGE: &str = "\
 usage:
   hl-pmtrace run     --assets DIR --scenario FILE --out FILE [--source goldrust]
-  hl-pmtrace script  --scenario FILE --out FILE
   hl-pmtrace import  --oracle FILE --out FILE
   hl-pmtrace replay  --assets DIR --oracle FILE --out FILE
-  hl-pmtrace compare --reference FILE --actual FILE [--tol 0.01]
-  hl-pmtrace verify-input --script FILE --oracle FILE";
-
-/// The command script read by the instrumented server (`GOLDRUST_ORACLE_SCRIPT`).
-///
-/// One row per server tick. The server overwrites the usercmd of every
-/// authoritative move with the next row, so the script is the only input
-/// source during a capture. `autojump` asks the server to press jump while the
-/// player is on the ground, which is how bunny hop input stays in sync with
-/// the real server state.
-fn command_script(args: &[String]) -> Result<(), String> {
-    let scenario_path = flag(args, "--scenario").ok_or("script needs --scenario FILE")?;
-    let text = std::fs::read_to_string(scenario_path)
-        .map_err(|error| format!("{scenario_path}: {error}"))?;
-    let name = Path::new(scenario_path)
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().to_string())
-        .unwrap_or_else(|| "script".to_string());
-    let scenario = parse_scenario(&name, &text)?;
-    let out = flag(args, "--out")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(format!("traces/scripts/{name}.oracle.csv")));
-
-    let mut csv = String::new();
-    let _ = writeln!(csv, "# goldrust-script v1");
-    let _ = writeln!(csv, "# map={}", scenario.map);
-    let _ = writeln!(csv, "# scenario={}", scenario.name);
-    let _ = writeln!(csv, "# ticks={}", scenario.ticks);
-    let _ = writeln!(csv, "# spawn_z={}", scenario.spawn_z);
-    let _ = writeln!(csv, "msec,buttons,forward,side,up,autojump");
-    for command in scenario.commands() {
-        let _ = writeln!(
-            csv,
-            "{},{},{:.1},{:.1},{:.1},{}",
-            command.msec,
-            command.buttons,
-            command.forward,
-            command.side,
-            command.up,
-            i32::from(command.autojump),
-        );
-    }
-
-    if let Some(parent) = out.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("{}: {error}", parent.display()))?;
-    }
-    std::fs::write(&out, csv).map_err(|error| format!("{}: {error}", out.display()))?;
-    println!(
-        "wrote {} ({} ticks, map {})",
-        out.display(),
-        scenario.ticks,
-        scenario.map
-    );
-    Ok(())
-}
+  hl-pmtrace script  --scenario FILE --out FILE [--msec 50]
+  hl-pmtrace verify-input --script FILE --oracle FILE
+  hl-pmtrace compare --reference FILE --actual FILE [--tol 0.01]";
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
     args.iter()
@@ -254,7 +107,7 @@ fn command_run(args: &[String]) -> Result<(), String> {
     };
 
     let mut world =
-        CollisionWorld::from_bsp(&bsp).map_err(|error| format!("collision world: {error}"))?;
+        CollisionWorld::from_map(&bsp).map_err(|error| format!("collision world: {error}"))?;
     let mut state = PlayerState {
         origin: spawn + Vec3::new(0.0, 0.0, 1.0 + scenario.spawn_z),
         velocity: Vec3::ZERO,
@@ -281,28 +134,32 @@ fn command_run(args: &[String]) -> Result<(), String> {
         "tick,ox,oy,oz,vx,vy,vz,px,py,pz,buttons,onground,waterlevel,ducking,movetype,onladder,touched,checksum"
     );
 
-    for (tick, command) in scenario.commands().into_iter().enumerate() {
-        let mut buttons = command.buttons;
-        if command.autojump && state.on_ground != -1 {
-            buttons |= IN_JUMP;
+    for tick in 0..scenario.ticks {
+        let mut actions = Actions::nothing();
+        for phase in &scenario.phases {
+            if tick >= phase.first && tick <= phase.last {
+                actions = phase.actions;
+            }
+        }
+
+        if scenario
+            .bhop_until
+            .is_some_and(|until| tick <= until && state.on_ground != -1)
+        {
+            actions.buttons |= IN_JUMP;
         }
 
         let mut cmd = Usercmd {
             view_angles: Vec3::ZERO,
-            forward_move: command.forward,
-            side_move: command.side,
-            up_move: command.up,
-            buttons,
-            msec: command.msec,
+            forward_move: actions.forward,
+            side_move: actions.side,
+            up_move: 0.0,
+            buttons: actions.buttons,
+            msec: scenario.msec,
         };
         let report = player_move(&params, &mut cmd, &mut state, &mut world);
 
-        let touched: BTreeSet<i32> = state.touched.iter().map(|trace| trace.ent).collect();
-        let touched = touched
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(";");
+        let touched = touched_ids(&state, &world);
 
         let checksum = checksum(&state);
         let _ = writeln!(
@@ -338,125 +195,33 @@ fn command_run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// One row of a `goldrust-script v1` command script.
-struct ScriptRow {
-    msec: i32,
-    buttons: i32,
-    forward: f32,
-    side: f32,
-    up: f32,
-    autojump: bool,
-}
-
-fn read_script(path: &str) -> Result<Vec<ScriptRow>, String> {
-    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let mut rows = Vec::new();
-    let mut seen_header = false;
-
-    for (number, line) in text.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if !seen_header {
-            seen_header = true;
-            if !line.starts_with("msec,") {
-                return Err(format!("{path}: not a goldrust-script v1 header"));
-            }
-            continue;
-        }
-        let fields: Vec<&str> = line.split(',').collect();
-        let error = |what: &str| format!("{path}: line {}: bad {what}", number + 1);
-        if fields.len() != 6 {
-            return Err(format!("{path}: line {}: bad column count", number + 1));
-        }
-        rows.push(ScriptRow {
-            msec: fields[0].parse().map_err(|_| error("msec"))?,
-            buttons: fields[1].parse().map_err(|_| error("buttons"))?,
-            forward: fields[2].parse().map_err(|_| error("forward"))?,
-            side: fields[3].parse().map_err(|_| error("side"))?,
-            up: fields[4].parse().map_err(|_| error("up"))?,
-            autojump: fields[5] != "0",
-        });
-    }
-
-    if rows.is_empty() {
-        return Err(format!("{path}: no commands"));
-    }
-    Ok(rows)
-}
-
-/// Prove that the reference server consumed every scripted command.
+/// Entity identifiers touched this tick, formatted for the trace.
 ///
-/// The raw capture records the usercmd of each authoritative move, so this
-/// compares the cmd the server received with the cmd the script asked for.
-/// A row count mismatch or a different value is an error: the capture is not
-/// usable, even if the trace looks reasonable.
-fn command_verify_input(args: &[String]) -> Result<(), String> {
-    let script = flag(args, "--script").ok_or("verify-input needs --script FILE")?;
-    let oracle = flag(args, "--oracle").ok_or("verify-input needs --oracle FILE")?;
-
-    let script = read_script(script)?;
-    let capture = read_oracle(oracle)?;
-
-    if capture.rows.len() < script.len() {
-        return Err(format!(
-            "{} commands asked, {} executed: the script was not fully consumed",
-            script.len(),
-            capture.rows.len()
-        ));
-    }
-
-    // After the last command the injector sends zero-length commands, which
-    // PM_Move still records. The tail must be exactly that: no movement.
-    for (index, row) in capture.rows.iter().enumerate().skip(script.len()) {
-        if row.msec != 0 || row.forward != 0.0 || row.side != 0.0 {
-            return Err(format!(
-                "tick {index}: the script ended after {} commands but the server still ran input",
-                script.len()
-            ));
-        }
-    }
-
-    let mut autojumps = 0usize;
-    for (index, (asked, got)) in script
+/// The oracle records `physents[ent].info`, the entity number the server gave
+/// the edict. The replay records the same field from its own collision world,
+/// which is the entity-lump block index: the two coincide only after the game
+/// layer reproduces the server's spawn and removal order.
+fn touched_ids(state: &PlayerState, world: &CollisionWorld) -> String {
+    let ids: BTreeSet<i32> = state
+        .touched
         .iter()
-        .zip(capture.rows.iter().take(script.len()))
-        .enumerate()
-    {
-        let at = |what: &str| format!("command {index}: {what} asked/got");
-        if asked.msec != got.msec {
-            return Err(format!("{} {} {}", at("msec"), asked.msec, got.msec));
-        }
-        for (name, asked, got) in [
-            ("forward", asked.forward, got.forward),
-            ("side", asked.side, got.side),
-            ("up", asked.up, got.up),
-        ] {
-            if (asked - got).abs() > 1e-3 {
-                return Err(format!("{name} {} {asked} {got}", at(name)));
+        .filter_map(|trace| {
+            if trace.ent < 0 {
+                return None;
             }
-        }
-        if asked.autojump {
-            if got.buttons & IN_JUMP != 0 {
-                autojumps += 1;
-            }
-        } else if asked.buttons != got.buttons {
-            return Err(format!(
-                "{} {} {}",
-                at("buttons"),
-                asked.buttons,
-                got.buttons
-            ));
-        }
-    }
-
-    println!(
-        "verified {} commands (msec, buttons, movement axes); autojump pressed on {} of them",
-        script.len(),
-        autojumps
-    );
-    Ok(())
+            let index = trace.ent as usize;
+            Some(
+                world
+                    .entities
+                    .get(index)
+                    .map_or(trace.ent, |entity| entity.info),
+            )
+        })
+        .collect();
+    ids.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(";")
 }
 
 fn checksum(state: &PlayerState) -> u32 {
@@ -477,172 +242,11 @@ fn checksum_values(origin: Vec3, velocity: Vec3) -> u32 {
 }
 
 fn spawn_point(bsp: &Bsp) -> Option<Vec3> {
-    let text = bsp.entities();
-    for block in text.split('{').skip(1) {
-        let block = block.split('}').next().unwrap_or("");
-        let values: Vec<&str> = block.split('"').skip(1).step_by(2).map(str::trim).collect();
-        let mut is_spawn = false;
-        let mut origin = None;
-        for pair in values.chunks_exact(2) {
-            match pair[0] {
-                "classname" => is_spawn = pair[1] == "info_player_start",
-                "origin" => {
-                    let mut parts = pair[1].split_whitespace();
-                    origin = Some(Vec3::new(
-                        parts.next()?.parse().ok()?,
-                        parts.next()?.parse().ok()?,
-                        parts.next()?.parse().ok()?,
-                    ));
-                }
-                _ => {}
-            }
-        }
-        if is_spawn {
-            return origin;
-        }
-    }
-    None
-}
-
-fn parse_scenario(default_name: &str, text: &str) -> Result<Scenario, String> {
-    let mut scenario = Scenario {
-        name: default_name.to_string(),
-        map: String::new(),
-        msec: 100,
-        ticks: 0,
-        spawn: None,
-        spawn_z: 0.0,
-        phases: Vec::new(),
-        bhop_until: None,
-    };
-
-    for (number, line) in text.lines().enumerate() {
-        let line = line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let key = parts.next().unwrap_or("");
-        let rest: Vec<&str> = parts.collect();
-        let error = |message: String| format!("line {}: {message}", number + 1);
-
-        match key {
-            "map" => {
-                scenario.map = rest
-                    .first()
-                    .ok_or_else(|| error("map needs a name".into()))?
-                    .to_string();
-            }
-            "msec" => {
-                scenario.msec = rest
-                    .first()
-                    .ok_or_else(|| error("msec needs a value".into()))?
-                    .parse()
-                    .map_err(|_| error("bad msec".into()))?;
-            }
-            "ticks" => {
-                scenario.ticks = rest
-                    .first()
-                    .ok_or_else(|| error("ticks needs a value".into()))?
-                    .parse()
-                    .map_err(|_| error("bad ticks".into()))?;
-            }
-            "spawn" => {
-                if rest.len() == 3 {
-                    let x = rest[0].parse().map_err(|_| error("bad spawn x".into()))?;
-                    let y = rest[1].parse().map_err(|_| error("bad spawn y".into()))?;
-                    let z = rest[2].parse().map_err(|_| error("bad spawn z".into()))?;
-                    scenario.spawn = Some(Vec3::new(x, y, z));
-                } else if rest.as_slice() != ["auto"] {
-                    return Err(error("spawn is `auto` or three numbers".into()));
-                }
-            }
-            "spawn_z" => {
-                scenario.spawn_z = rest
-                    .first()
-                    .ok_or_else(|| error("spawn_z needs a value".into()))?
-                    .parse()
-                    .map_err(|_| error("bad spawn_z".into()))?;
-            }
-            "input" => {
-                if rest.len() < 3 {
-                    return Err(error("input needs `first last action...`".into()));
-                }
-                let first: usize = rest[0]
-                    .parse()
-                    .map_err(|_| error("bad first tick".into()))?;
-                let last: usize = rest[1].parse().map_err(|_| error("bad last tick".into()))?;
-                let mut actions = Actions::nothing();
-                let mut speed = 320.0f32;
-                for token in &rest[2..] {
-                    match *token {
-                        "nothing" => {}
-                        "jump" | "jump_button" => {
-                            actions.buttons |= IN_JUMP;
-                            actions.buttons_set = true;
-                        }
-                        "duck" => {
-                            actions.buttons |= IN_DUCK;
-                            actions.buttons_set = true;
-                        }
-                        "use" => {
-                            actions.buttons |= IN_USE;
-                            actions.buttons_set = true;
-                        }
-                        "forward" => {
-                            actions.forward = 320.0;
-                            actions.forward_set = true;
-                        }
-                        "back" => {
-                            actions.forward = -320.0;
-                            actions.forward_set = true;
-                        }
-                        "moveright" => {
-                            actions.side = 320.0;
-                            actions.side_set = true;
-                        }
-                        "moveleft" => {
-                            actions.side = -320.0;
-                            actions.side_set = true;
-                        }
-                        other => {
-                            speed = other
-                                .parse()
-                                .map_err(|_| error(format!("unknown action {other}")))?;
-                        }
-                    }
-                }
-                if actions.forward_set {
-                    actions.forward = actions.forward.signum() * speed;
-                }
-                if actions.side_set {
-                    actions.side = actions.side.signum() * speed;
-                }
-                scenario.phases.push(InputPhase {
-                    first,
-                    last,
-                    actions,
-                });
-            }
-            "bhop" => {
-                scenario.bhop_until = Some(
-                    rest.first()
-                        .ok_or_else(|| error("bhop needs a last tick".into()))?
-                        .parse()
-                        .map_err(|_| error("bad bhop tick".into()))?,
-                );
-            }
-            other => return Err(error(format!("unknown key {other}"))),
-        }
-    }
-
-    if scenario.map.is_empty() {
-        return Err("scenario has no map".into());
-    }
-    if scenario.ticks == 0 {
-        return Err("scenario has no ticks".into());
-    }
-    Ok(scenario)
+    bsp.parse_entities()
+        .ok()?
+        .iter()
+        .find(|entity| entity.classname() == "info_player_start")?
+        .origin()
 }
 
 fn command_compare(args: &[String]) -> Result<(), String> {
@@ -1062,7 +666,7 @@ fn command_replay(args: &[String]) -> Result<(), String> {
         std::fs::read(&map_path).map_err(|error| format!("{}: {error}", map_path.display()))?;
     let bsp = Bsp::parse(data).map_err(|error| format!("{}: {error}", map_path.display()))?;
     let mut world =
-        CollisionWorld::from_bsp(&bsp).map_err(|error| format!("collision world: {error}"))?;
+        CollisionWorld::from_map(&bsp).map_err(|error| format!("collision world: {error}"))?;
 
     let mut state = PlayerState {
         origin: oracle_vec3(meta, "start_origin")?,
@@ -1121,12 +725,7 @@ fn command_replay(args: &[String]) -> Result<(), String> {
         };
         let report = player_move(&params, &mut cmd, &mut state, &mut world);
 
-        let touched: BTreeSet<i32> = state.touched.iter().map(|trace| trace.ent).collect();
-        let touched = touched
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(";");
+        let touched = touched_ids(&state, &world);
         trace_row(
             &mut csv,
             row.tick,
@@ -1146,68 +745,53 @@ fn command_replay(args: &[String]) -> Result<(), String> {
     write_out(out, csv)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Expand a scenario into the command script the oracle injection hook reads.
+fn command_script(args: &[String]) -> Result<(), String> {
+    let scenario_path = flag(args, "--scenario").ok_or("script needs --scenario FILE")?;
+    let out = flag(args, "--out").ok_or("script needs --out FILE")?;
+    let msec: i32 = flag(args, "--msec")
+        .unwrap_or("50")
+        .parse()
+        .map_err(|_| "bad --msec".to_string())?;
 
-    fn parse(text: &str) -> Scenario {
-        parse_scenario("test", text).expect("scenario parses")
-    }
+    let text = std::fs::read_to_string(scenario_path)
+        .map_err(|error| format!("{scenario_path}: {error}"))?;
+    let scenario = parse_scenario(&file_stem(scenario_path), &text)
+        .map_err(|error| format!("{scenario_path}: {error}"))?;
+    let script = hl_physics::scenario::expand(&scenario, msec)?;
+    write_out(out, script.to_text())
+}
 
-    #[test]
-    fn later_phase_overrides_only_the_controls_it_names() {
-        // walk_forward.scn: forward for the whole run, jump in the middle.
-        let scenario =
-            parse("map c1a0\nmsec 50\nticks 60\ninput 0 59 forward 320\ninput 20 39 jump\n");
-        let commands = scenario.commands();
-        assert_eq!(
-            commands[10].forward, 320.0,
-            "forward survives the jump phase"
-        );
-        assert_eq!(commands[10].buttons, 0);
-        assert_eq!(commands[30].forward, 320.0);
-        assert_eq!(commands[30].buttons, IN_JUMP);
-        assert_eq!(commands[40].buttons, 0, "the jump phase ends at 39");
-        assert_eq!(commands[40].forward, 320.0);
-    }
+/// Check that a raw oracle capture consumed exactly the commands of a script.
+fn command_verify_input(args: &[String]) -> Result<(), String> {
+    let script_path = flag(args, "--script").ok_or("verify-input needs --script FILE")?;
+    let oracle = flag(args, "--oracle").ok_or("verify-input needs --oracle FILE")?;
 
-    #[test]
-    fn a_phase_that_ends_stops_its_controls() {
-        let scenario = parse("map c1a0\nmsec 50\nticks 20\ninput 0 9 forward 320\n");
-        let commands = scenario.commands();
-        assert_eq!(commands[9].forward, 320.0);
-        assert_eq!(commands[10].forward, 0.0);
-    }
+    let text =
+        std::fs::read_to_string(script_path).map_err(|error| format!("{script_path}: {error}"))?;
+    let script = hl_physics::scenario::Script::parse(&text)
+        .map_err(|error| format!("{script_path}: {error}"))?;
+    let capture = read_oracle(oracle)?;
 
-    #[test]
-    fn named_speed_scales_the_axis() {
-        let scenario = parse("map c1a0\nmsec 50\nticks 4\ninput 0 3 back 200\n");
-        let commands = scenario.commands();
-        assert_eq!(commands[0].forward, -200.0);
-        assert_eq!(commands[0].side, 0.0);
-    }
+    let consumed: Vec<hl_physics::scenario::ConsumedCmd> = capture
+        .rows
+        .iter()
+        .map(|row| hl_physics::scenario::ConsumedCmd {
+            msec: row.msec,
+            buttons: row.buttons,
+            forward: row.forward,
+            side: row.side,
+            up: row.up,
+            angles: row.cmd_angles,
+        })
+        .collect();
 
-    #[test]
-    fn bhop_marks_every_tick_up_to_the_limit() {
-        let scenario = parse("map c1a0\nmsec 50\nticks 10\ninput 0 9 forward 320\nbhop 5\n");
-        let commands = scenario.commands();
-        assert!(commands[0].autojump && commands[5].autojump);
-        assert!(!commands[6].autojump);
-    }
-
-    #[test]
-    fn a_phase_can_set_two_axes_and_a_button() {
-        let scenario = parse("map c1a0\nmsec 50\nticks 2\ninput 0 1 forward moveright jump\n");
-        let commands = scenario.commands();
-        assert_eq!(commands[0].forward, 320.0);
-        assert_eq!(commands[0].side, 320.0);
-        assert_eq!(commands[0].buttons, IN_JUMP);
-    }
-
-    #[test]
-    fn bad_input_lines_report_the_line_number() {
-        let error = parse_scenario("t", "map c1a0\nticks 3\ninput 0 1 sideways\n").unwrap_err();
-        assert!(error.contains("line 3"), "{error}");
-        assert!(error.contains("sideways"), "{error}");
-    }
+    hl_physics::scenario::verify_consumption(&script, &consumed)
+        .map_err(|mismatch| format!("{oracle}: {mismatch}"))?;
+    println!(
+        "verify-input: {} scripted commands reached PM_Move unchanged ({} captured)",
+        script.rows.len(),
+        consumed.len()
+    );
+    Ok(())
 }

@@ -3,6 +3,10 @@
 # =============================================================================
 
 # -----------------------------------------------------------------------------
+# Local agent instructions (kept on the developer machine, not published)
+AGENTS.md
+WORKFLOW.md
+
 # Local user configuration (asset paths, local credentials)
 # -----------------------------------------------------------------------------
 config.local.toml
@@ -78,7 +82,6 @@ analysis/
 # -----------------------------------------------------------------------------
 traces/demos/
 traces/raw/
-traces/scripts/
 traces/out/
 traces/*.zip
 

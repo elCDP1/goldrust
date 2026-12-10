@@ -49,6 +49,7 @@ pub mod hull;
 pub mod ladder;
 pub mod player_move;
 pub mod position;
+pub mod scenario;
 pub mod state;
 pub mod walk;
 pub mod water;
@@ -485,6 +486,8 @@ pub fn drop_punch_angle(punchangle: Vec3, frametime: f32) -> Vec3 {
 
 /// Engine `MOVETYPE_WALK`.
 pub const MOVETYPE_WALK: i32 = 3;
+/// Engine `MOVETYPE_PUSH` (brush entities that move themselves).
+pub const MOVETYPE_PUSH: i32 = 7;
 
 /// Original `MAX_CLIP_PLANES`.
 pub const MAX_CLIP_PLANES: usize = 5;

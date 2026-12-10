@@ -9,4 +9,4 @@ cargo flamegraph --bin hl-bin
 ```
 
 Rule: an optimisation is rejected if it changes observable output or causes a
-parity regression (see `WORKFLOW.md` §5).
+parity regression (see `CONTRIBUTING.md`).
