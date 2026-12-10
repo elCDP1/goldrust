@@ -87,3 +87,61 @@ fn the_c1a0_doorbars_door_moves_after_120_ticks() {
         after
     );
 }
+
+#[test]
+fn c1a0_func_buttons_are_loaded_and_solid() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: button test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a0").expect("c1a0");
+    let game = Game::new(&map).expect("game");
+
+    let ids = game.button_ids();
+    assert!(
+        ids.len() >= 3,
+        "expected at least 3 func_button, got {}",
+        ids.len()
+    );
+    for id in &ids {
+        let entity = game.entities().get(*id).expect("button entity");
+        assert_eq!(entity.classname, "func_button");
+        assert_eq!(entity.solid, hl_game::Solid::Bsp);
+    }
+    // Solid brush entities must be present in the collision world.
+    for id in &ids {
+        let found = game
+            .collision()
+            .entities
+            .iter()
+            .any(|pe| pe.info == *id as i32);
+        assert!(found, "button {} missing from collision world", id);
+    }
+}
+
+#[test]
+fn pressing_a_c1a0_button_fires_its_target() {
+    let Some(assets) = assets_dir() else {
+        eprintln!("assets not found: button test skipped");
+        return;
+    };
+
+    let engine = Engine::start(Config::new(&assets)).expect("engine start");
+    let map = engine.load_map("c1a0").expect("c1a0");
+    let mut game = Game::new(&map).expect("game");
+
+    let before_pending = game.pending().len();
+    for id in game.button_ids() {
+        game.press_button(id);
+    }
+    // Every c1a0 func_button carries a target, and all of them are non-moving
+    // (SF_BUTTON_DONTMOVE), so pressing them schedules their targets at once.
+    assert!(
+        game.pending().len() > before_pending,
+        "pressing func_buttons did not schedule any target: {} -> {}",
+        before_pending,
+        game.pending().len()
+    );
+}

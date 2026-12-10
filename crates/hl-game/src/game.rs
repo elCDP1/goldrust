@@ -65,6 +65,7 @@ pub struct Game {
     collision: CollisionWorld,
     entity_blocks: Vec<MapEntity>,
     doors: Vec<DoorState>,
+    buttons: Vec<ButtonState>,
     pending: Vec<(f64, String)>,
 }
 
@@ -115,6 +116,19 @@ impl Game {
             doors.push(door);
         }
 
+        // Build button state for every func_button brush.
+        let mut buttons = Vec::new();
+        for (index, block) in blocks.iter().enumerate() {
+            if index == 0 {
+                continue;
+            }
+            if block.classname() != "func_button" {
+                continue;
+            }
+            let button = build_button(index as EntityId, block, &collision);
+            buttons.push(button);
+        }
+
         // trigger_auto with SF_TRIGGER_AUTO (spawnflags & 1) fires on map start.
         let mut pending = Vec::new();
         for block in blocks.iter() {
@@ -138,6 +152,7 @@ impl Game {
             collision,
             entity_blocks: blocks.to_vec(),
             doors,
+            buttons,
             pending,
         })
     }
@@ -199,6 +214,23 @@ impl Game {
         None
     }
 
+    /// Entity ids of all func_button brushes.
+    pub fn button_ids(&self) -> Vec<EntityId> {
+        self.buttons.iter().map(|b| b.entity_id).collect()
+    }
+
+    /// Presses the button with the given entity id, if it exists.
+    pub fn press_button(&mut self, entity_id: EntityId) {
+        if let Some(button) = self.buttons.iter_mut().find(|b| b.entity_id == entity_id) {
+            button.activate(self.time, &mut self.pending);
+        }
+    }
+
+    /// Scheduled target events.
+    pub fn pending(&self) -> &[(f64, String)] {
+        &self.pending
+    }
+
     /// Runs one tick with `command`.
     pub fn run_tick(&mut self, mut command: Usercmd) -> TickReport {
         let dt = f64::from(command.msec) / 1000.0;
@@ -236,6 +268,25 @@ impl Game {
             if let Some(entity) = self.entities.get_mut(door.entity_id) {
                 entity.origin = door.origin;
                 entity.angles = door.angles;
+            }
+        }
+
+        // Advance buttons.
+        for button in self.buttons.iter_mut() {
+            button.tick(now, dt, &mut self.pending);
+        }
+
+        // Sync button positions into the collision world and entity table.
+        for button in &self.buttons {
+            for pe in self.collision.entities.iter_mut() {
+                if pe.info == button.entity_id as i32 {
+                    pe.origin = button.origin;
+                    pe.angles = Vec3::ZERO;
+                }
+            }
+            if let Some(entity) = self.entities.get_mut(button.entity_id) {
+                entity.origin = button.origin;
+                entity.angles = Vec3::ZERO;
             }
         }
 
@@ -312,6 +363,15 @@ impl Game {
                         .find(|d| d.entity_id == index as EntityId)
                     {
                         door.activate(self.time);
+                    }
+                }
+                "func_button" => {
+                    if let Some(button) = self
+                        .buttons
+                        .iter_mut()
+                        .find(|b| b.entity_id == index as EntityId)
+                    {
+                        button.activate(self.time, &mut self.pending);
                     }
                 }
                 "multi_manager" => {
@@ -527,6 +587,170 @@ fn build_door(entity_id: EntityId, block: &MapEntity, collision: &CollisionWorld
         move_dur: 0.0,
         progress: 0.0,
         auto_close_at: None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Button state
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct ButtonState {
+    entity_id: EntityId,
+    speed: f32,
+    pos1: Vec3,
+    pos2: Vec3,
+    wait: f32,
+    delay: f32,
+    target: Option<String>,
+    stay_pushed: bool,
+    state: i32, // 0 bottom, 1 top, 2 going up, 3 going down
+    origin: Vec3,
+    moving: bool,
+    move_from_pos: Vec3,
+    move_to_pos: Vec3,
+    move_dur: f64,
+    progress: f32,
+    auto_return_at: Option<f64>,
+    pending_target: Option<String>,
+}
+
+impl ButtonState {
+    fn tick(&mut self, now: f64, dt: f64, pending: &mut Vec<(f64, String)>) {
+        if !self.moving {
+            if let Some(t) = self.auto_return_at {
+                if now >= t {
+                    self.auto_return_at = None;
+                    self.start_return();
+                }
+            }
+        }
+        if self.moving {
+            self.progress = (self.progress as f64 + dt / self.move_dur) as f32;
+            if self.progress >= 1.0 {
+                self.progress = 1.0;
+                self.origin = self.move_to_pos;
+                self.moving = false;
+                if self.state == 2 {
+                    self.state = 1;
+                    if let Some(target) = &self.target {
+                        pending.push((now + self.delay as f64, target.clone()));
+                    }
+                    if !self.stay_pushed && self.wait >= 0.0 {
+                        self.auto_return_at = Some(now + self.wait as f64);
+                    }
+                } else {
+                    self.state = 0;
+                }
+            } else {
+                let t = self.progress;
+                self.origin = self.move_from_pos + (self.move_to_pos - self.move_from_pos) * t;
+            }
+        }
+        // Fire any deferred target.
+        if let Some(target) = self.pending_target.take() {
+            pending.push((now, target));
+        }
+    }
+
+    fn start_move(&mut self, to: Vec3, _now: f64) {
+        self.move_from_pos = self.origin;
+        self.move_to_pos = to;
+        let dist = (to - self.origin).length() as f64;
+        self.move_dur = (dist / self.speed as f64).max(0.001);
+        self.progress = 0.0;
+        self.moving = true;
+    }
+
+    fn start_return(&mut self) {
+        self.state = 3;
+        self.move_from_pos = self.origin;
+        self.move_to_pos = self.pos1;
+        let dist = (self.pos1 - self.origin).length() as f64;
+        self.move_dur = (dist / self.speed as f64).max(0.001);
+        self.progress = 0.0;
+        self.moving = true;
+    }
+
+    fn activate(&mut self, now: f64, pending: &mut Vec<(f64, String)>) {
+        if self.state == 2 || self.state == 3 {
+            return;
+        }
+        if self.state == 1 {
+            if self.stay_pushed {
+                return;
+            }
+            self.start_return();
+            return;
+        }
+        // At bottom.
+        if (self.pos2 - self.pos1).length() < 1e-6 {
+            // Non-moving button: fire immediately.
+            if let Some(target) = &self.target {
+                pending.push((now + self.delay as f64, target.clone()));
+            }
+            if !self.stay_pushed {
+                // nothing to return
+            }
+            self.state = if self.stay_pushed { 1 } else { 0 };
+            return;
+        }
+        self.state = 2;
+        self.start_move(self.pos2, now);
+    }
+}
+
+fn build_button(entity_id: EntityId, block: &MapEntity, collision: &CollisionWorld) -> ButtonState {
+    let origin = block.origin().unwrap_or(Vec3::ZERO);
+    let speed_raw = parse_f32(block.get("speed"), 40.0);
+    let speed = if speed_raw == 0.0 { 40.0 } else { speed_raw };
+    let lip = parse_f32(block.get("lip"), 4.0);
+    let wait_raw = parse_f32(block.get("wait"), 1.0);
+    let stay_pushed = wait_raw < 0.0;
+    let wait = if wait_raw < 0.0 { 1.0 } else { wait_raw };
+    let delay = parse_f32(block.get("delay"), 0.0);
+    let target = block.get("target").map(str::to_string);
+    let sf = block.spawn_flags();
+
+    let (mins, maxs) = model_bounds(collision, entity_id);
+    let size = maxs - mins;
+
+    let movedir = door_movedir(block.get("angle"));
+    let mut dist = movedir.x.abs() * (size.x - 2.0)
+        + movedir.y.abs() * (size.y - 2.0)
+        + movedir.z.abs() * (size.z - 2.0)
+        - lip;
+    if dist < 0.0 {
+        dist = 0.0;
+    }
+    if sf & 1 != 0 {
+        dist = 0.0;
+    }
+    let open = origin + movedir * dist;
+    let pos1 = origin;
+    let mut pos2 = open;
+    if dist < 1.0 {
+        pos2 = pos1;
+    }
+
+    ButtonState {
+        entity_id,
+        speed,
+        pos1,
+        pos2,
+        wait,
+        delay,
+        target,
+        stay_pushed,
+        state: 0,
+        origin: pos1,
+        moving: false,
+        move_from_pos: pos1,
+        move_to_pos: pos1,
+        move_dur: 0.0,
+        progress: 0.0,
+        auto_return_at: None,
+        pending_target: None,
     }
 }
 
